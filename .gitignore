@@ -1,0 +1,8 @@
+# Maven build output (outside src/)
+target/
+
+# Compiled class files
+*.class
+
+# TestNG generated report output
+test-output/
