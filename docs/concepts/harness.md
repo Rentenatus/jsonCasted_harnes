@@ -830,3 +830,9 @@ HarnessInstance root forwarder are such fields). The `CommandHistory` fires the 
 respective MemoryQuest, the UI (AI pane) subscribes directly to the memory objects — loop actions as
 gray rows (60% fg + 40% bg) during the run, the terminal answer in normal color. `HarnessEngine.addListener`
 stays strong — the engine lives only one run.
+
+## References (standards & research, 2025–2026) — agent protocols / harness
+
+- Model Context Protocol (MCP), spec rev 2026-07-28 (stateless core): https://modelcontextprotocol.info/specification/ ; https://blog.modelcontextprotocol.io/posts/2026-07-28/
+- A2A protocol (agent-to-agent, Linux Foundation): https://a2a-protocol.org/latest/ ; https://developers.googleblog.com/en/a2a-a-new-era-of-agent-interoperability/
+- "Stop Comparing LLM Agents Without Disclosing the Harness" (2026): https://arxiv.org/abs/2605.23950
