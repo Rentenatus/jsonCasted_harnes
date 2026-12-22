@@ -143,6 +143,7 @@ Agent memory as graph / harness engineering:
 - AgentMemBench (long-term memory benchmark) — https://arxiv.org/abs/2608.00009
 - "Governed Shared Memory for Multi-Agent LLM Systems" — https://arxiv.org/abs/2606.24535
 - Two-layer pattern: persistent memory + derived context (Oracle dev blog) — https://blogs.oracle.com/developers/persistent-memory-and-derived-context-a-two-layer-pattern-for-agents
+- Literature analysis of the whole harness design incl. the memory/projection split (§8 of the analysis: no contradiction, design lead) with full bibliography: `harness.md` §19 "Research anchors"
 
 Identity drift, staleness, belief revision:
 - STALE benchmark: "Can LLM Agents Know When Their Memories Are No Longer Valid?" — https://arxiv.org/abs/2605.06527
