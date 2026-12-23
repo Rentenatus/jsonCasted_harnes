@@ -29,6 +29,9 @@ public class HarnessLineageNGTest {
     private static HarnessModel baseModel() {
         HarnessModel model = new HarnessModel().name("lineage-test").version("1.0.0");
         for (Kind kind : Kind.values()) {
+            if (!Kind.isBuiltin(kind.name())) {
+                continue; // custom kinddef literals are model-specific, not global quests here
+            }
             model.addQuest(new Quest(kind).addSlot(new Slot(kind.name().toLowerCase() + ".base")
                     .calculator(CalculatorNode.atomic(CalculatorNode.IMPL_DETERMINISTIC))));
         }

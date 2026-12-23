@@ -344,6 +344,22 @@ public class HarnessEngine implements HarnessDriver {
         process(task, Loop.MAIN);
     }
 
+    /** Runs the whole task tree starting at the root, but with the given entry loop id (e.g. "merge"). */
+    public void run(String loopId) {
+        if (instance.getRoot() == null) {
+            throw new IllegalStateException("instance has no root task");
+        }
+        try {
+            process(instance.getRoot(), loopId);
+        } catch (Throwable t) {
+            ErrorSignal sig = t instanceof HarnessException he
+                    ? ErrorSignal.fromHarnessException(he, "engine")
+                    : ErrorSignal.fromThrowable(t, "engine");
+            applyCmd(instance.getRoot(), new TaskCommands.SetStatus(Status.FAILED), null, null, null);
+            notify(instance.getRoot(), Kind.ABORT, "technical error: " + sig.reason() + " (" + sig.severity() + ")");
+        }
+    }
+
     /** Starts the named loop for one task — "main" for the root, the subloop id for split children (§15.6). */
     private void process(TaskData task, String loopId) {
         applyCmd(task, new TaskCommands.SetStatus(Status.RUNNING), loopId, null, null);
@@ -568,7 +584,7 @@ public class HarnessEngine implements HarnessDriver {
                 return afterSubLoop(task, loop);
             }
             case SPLIT -> {
-                return handleSplit(task, (LoopSplit) la, loopEntry);
+                return handleSplit(task, (LoopSplit) la, loopEntry, item.getKind());
             }
             case THROW -> {
                 return handleThrow(task, loop, (LoopThrowError) la);
@@ -588,7 +604,8 @@ public class HarnessEngine implements HarnessDriver {
      * return the consumption deltas are computed: slot delta (loop entry → split point) plus the
      * N per-child deltas are summed and written as the current output (WorkCache + notify).
      */
-    private ItemFlow handleSplit(TaskData task, LoopSplit split, Limits.Snapshot loopEntry) {
+    private ItemFlow handleSplit(TaskData task, LoopSplit split, Limits.Snapshot loopEntry,
+            Kind splitKind) {
         List<String> prompts = split.prompts();
         if ((prompts == null || prompts.isEmpty()) && split.parts() <= 0) {
             return ItemFlow.CONTINUE;
@@ -649,7 +666,7 @@ public class HarnessEngine implements HarnessDriver {
                 + "\", task starts created), consumption = slot+children " + total);
         // SPLIT is self-contained: after the N subloops the SPLIT slot's OWN gather child
         // composes the final answer (no dependency on a separate loop item / SUMMARIZE slot)
-        if (!runSplitGather(task, loopId)) {
+        if (!runSplitGather(task, loopId, splitKind)) {
             execute(task, Kind.SUMMARIZE);   // backward compat: slot has no gather child
         }
         // CONTINUE (not EXIT): the remaining EXECUTE items decide via their skipAfter tags
@@ -662,7 +679,12 @@ public class HarnessEngine implements HarnessDriver {
      * subloops returned - the in-puzzle pass ran it earlier as a no-op (no children yet).
      * Returns false when the puzzle has no such child (caller falls back to SUMMARIZE kind).
      */
-    private boolean runSplitGather(TaskData task, String loopId) {
+    private boolean runSplitGather(TaskData task, String loopId, Kind splitKind) {
+        if (splitKind != Kind.SPLIT) {
+            // non-SPLIT kinds own their split semantics (e.g. the merge loop decides per-card
+            // subloop and applies afterwards) - no SPLIT-quest gather, no SUMMARIZE fallback
+            return true;
+        }
         Quest quest = model.questFor(Kind.SPLIT);
         Slot base = quest == null ? null : quest.baseSlot();
         CalculatorNode node = base == null ? null : base.getCalculator();

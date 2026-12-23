@@ -1,13 +1,20 @@
 {
   "name": "default-harness",
   "version": "1.0.0",
-  "kinddefs": [],
+  "kinddefs": [
+    "MERGE_DIAGNOSE",
+    "MERGE_DECIDE",
+    "MERGE_APPLY",
+    "MERGE_VERIFY",
+    "MERGE_FALLBACK"
+  ],
   "taskTypes": [
     "AskAi",
     "RESEARCH",
     "CODE_EDIT",
     "TEST_RUN",
-    "SUMMARIZE"
+    "SUMMARIZE",
+    "MERGE_FILE"
   ],
   "promptBudgets": {
     "SYSTEM": 2,
@@ -446,6 +453,87 @@
           }
         }
       ]
+    },
+    {
+      "kind": "MERGE_DIAGNOSE",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.diagnose",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "deterministic",
+            "calculator": "merge.diagnose"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "MERGE_DECIDE",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.decide",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "ai",
+            "calculator": "merge.decide",
+            "params": {
+              "model": "nemotron3:33b",
+              "systemPrompt": "You are the merge decider of a structured three-way Java merge (base = last generated, ours = new generated, theirs = user-edited). The user prompt below is ONE conflict card with the member snippets of all three sides. Decide the resolution for this member ONLY: KEEP_THEIRS (keep the user version), KEEP_OURS (take the generated version), or COMBINE (write a merged member yourself in mergedText - a single valid Java member, e.g. one method or field, NO class wrapper). Never change a crash region (card line \"crash: true\") - answer KEEP_THEIRS for those. Answer with strict JSON only, no explanation: {\"status\":\"DONE\",\"decision\":\"decided\",\"score\":0-100,\"payload\":{\"memberKey\":\"...\",\"resolution\":\"KEEP_THEIRS|KEEP_OURS|COMBINE\",\"mergedText\":\"...only for COMBINE...\",\"reason\":\"one short sentence\"}}.",
+              "emphasisPrompt": "Attention: You must strictly adhere to the JSON structure! Answer with strict JSON only, no other text, no markdown fences.",
+              "temperature": "0.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "MERGE_APPLY",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.apply",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "deterministic",
+            "calculator": "merge.apply"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "MERGE_VERIFY",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.verify",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "deterministic",
+            "calculator": "merge.verify"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "MERGE_FALLBACK",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.fallback",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "deterministic",
+            "calculator": "merge.fallback"
+          }
+        }
+      ]
     }
   ],
   "loops": [
@@ -592,6 +680,61 @@
           "id": "rag_prune",
           "kind": "RAG_PRUNE",
           "trigger": "CLOSE"
+        }
+      ]
+    },
+    {
+      "id": "merge",
+      "items": [
+        {
+          "id": "abort",
+          "kind": "ABORT",
+          "trigger": "START"
+        },
+        {
+          "id": "diagnose",
+          "kind": "MERGE_DIAGNOSE",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "apply",
+          "kind": "MERGE_APPLY",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "verify",
+          "kind": "MERGE_VERIFY",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "err",
+          "kind": "MERGE_FALLBACK",
+          "trigger": "CATCH"
+        },
+        {
+          "id": "close",
+          "kind": "CLOSE",
+          "trigger": "CLOSE"
+        }
+      ]
+    },
+    {
+      "id": "merge_card",
+      "items": [
+        {
+          "id": "abort",
+          "kind": "ABORT",
+          "trigger": "START"
+        },
+        {
+          "id": "decide",
+          "kind": "MERGE_DECIDE",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "err",
+          "kind": "MERGE_FALLBACK",
+          "trigger": "CATCH"
         }
       ]
     }

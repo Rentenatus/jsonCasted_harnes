@@ -39,6 +39,7 @@
     <class name="de.jare.harness.ProjectMemoryNGTest"/>
     <class name="de.jare.harness.SummarizeGatherNGTest"/>
     <class name="de.jare.harness.TaskDataNGTest"/>
-    </classes>
+        <class name="de.jare.harness.MergeLoopNGTest"/>
+  </classes>
   </test>
 </suite>
