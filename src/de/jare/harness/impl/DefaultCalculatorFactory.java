@@ -74,6 +74,7 @@ public class DefaultCalculatorFactory implements CalculatorFactory {
         registerNamed("merge.apply", de.jare.harness.main.calculator.MergeApplyBuilder::new);
         registerNamed("merge.verify", de.jare.harness.main.calculator.MergeVerifyBuilder::new);
         registerNamed("merge.fallback", de.jare.harness.main.calculator.MergeFallbackBuilder::new);
+        registerNamed("merge.repair", de.jare.harness.main.calculator.MergeRepairBuilder::new);
         registerNamed("guard.escalate", de.jare.harness.main.calculator.GuardEscalateBuilder::new);
     }
 

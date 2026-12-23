@@ -6,7 +6,8 @@
     "MERGE_DECIDE",
     "MERGE_APPLY",
     "MERGE_VERIFY",
-    "MERGE_FALLBACK"
+    "MERGE_FALLBACK",
+    "MERGE_REPAIR"
   ],
   "taskTypes": [
     "AskAi",
@@ -534,6 +535,27 @@
           }
         }
       ]
+    },
+    {
+      "kind": "MERGE_REPAIR",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.repair",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "ai",
+            "calculator": "merge.repair",
+            "params": {
+              "model": "nemotron3:33b",
+              "systemPrompt": "You are the repair pass of a structured three-way Java merge. The generator changed member signatures (DATA:merge.signatureChanges); user code may still call the old signatures - the signature-level merge cannot see call sites. Below (AUFTRAG) is the already merged file (merge.result), plus signatures-only outlines of the generated (ours) and the user (theirs) class as DATA segments. Fix ONLY what is needed so every call site matches an existing member: return memberEdits = a list of {\"memberKey\":\"...\",\"text\":\"...\"} where text is a single complete Java member (method or field, NO class wrapper) replacing that member in the merged file - e.g. rewrite a caller of the old signature to the new one. Prefer memberEdits; return fullFile (the whole fixed file) ONLY when memberEdits is empty. Answer with strict JSON only, no explanation: {\"status\":\"DONE\",\"decision\":\"repaired\",\"score\":0-100,\"payload\":{\"memberEdits\":[...],\"fullFile\":\"\",\"reason\":\"one short sentence\"}}.",
+              "emphasisPrompt": "Attention: You must strictly adhere to the JSON structure! Answer with strict JSON only, no other text, no markdown fences.",
+              "temperature": "0.0"
+            }
+          }
+        }
+      ]
     }
   ],
   "loops": [
@@ -699,6 +721,11 @@
         {
           "id": "apply",
           "kind": "MERGE_APPLY",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "repair",
+          "kind": "MERGE_REPAIR",
           "trigger": "EXECUTE"
         },
         {

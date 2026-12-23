@@ -72,9 +72,9 @@ JSON-schema violation (parse fail → fallback, event in the log).
 **Merge loop (`loops[]` entry `"merge"`, driven by the jc `MergeAgent` SPI):** the phase-2 agent
 for OPEN conflicts of the jc three-way merge (wjj generator-as-model.md §6.4). Payload = the
 `MergeAgentRequest` as `merge.*` WorkCache keys; loop `merge` = abort(START) → `merge.diagnose`
-(one conflict card per OPEN conflict, then a LoopSplit into the subloop **`merge_card`** — one
+(one conflict card per OPEN conflict plus signatures-only outlines of all three sides (`merge.outline.*`) and the signature-change list (`merge.signatureChanges`), then a LoopSplit into the subloop **`merge_card`** — one
 child per conflict) → `merge.apply` (KEEP_OURS grafts the generated member, COMBINE grafts the
-agent's free mergedText, KEEP_THEIRS keeps the user member) → `merge.verify` (re-parse, DOMAIN →
+agent's free mergedText, KEEP_THEIRS keeps the user member) → optional **`merge.repair`** (AI, only when diagnose flagged signature changes base→ours via `merge.needsRepair`: prompt = merged result + signature changes + outlines as DATA segments; answer = memberEdits grafted member-wise, fullFile only as fallback) → `merge.verify` (re-parse, DOMAIN →
 CATCH) → `merge.fallback` (CATCH: default KEEP_THEIRS per card, or the deterministic result for the
 whole file) → CLOSE. `merge_card` = abort → `merge.decide` (AI, investigation model, strict JSON
 resolution KEEP_THEIRS|KEEP_OURS|COMBINE) → CATCH fallback. `HarnessMergeAgent` (package

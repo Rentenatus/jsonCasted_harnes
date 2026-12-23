@@ -79,6 +79,12 @@ public class MergeDecideCalculator implements HarnessCalculator {
         return systemPrompt;
     }
 
+    private static void addOutline(List<String> segments, String label, String outline) {
+        if (outline != null && !outline.isBlank()) {
+            segments.add(label + "\n" + outline);
+        }
+    }
+
     @Override
     public CalcResult calculate(CalcContext ctx) {
         String prompt = ctx.task() == null ? "" : ctx.task().getPrompt();
@@ -86,6 +92,13 @@ public class MergeDecideCalculator implements HarnessCalculator {
         String memberKey = mm.find() ? mm.group(1).trim() : "";
         List<String> segments = new ArrayList<>();
         segments.add("SYSTEM:merge.decide\n" + PromptFormatter.format(systemPrompt, ctx.workCache()));
+        // full-class context (signatures-only outlines) when the diagnose budget check allows it
+        de.jare.harness.memory.WorkCache cache0 = ctx.workCache();
+        if (cache0 != null && !"false".equals(cache0.get(MergeSupport.K_FULL_CONTEXT))) {
+            addOutline(segments, "DATA:merge.outline.ours", cache0.get(MergeSupport.K_OUTLINE_OURS));
+            addOutline(segments, "DATA:merge.outline.theirs", cache0.get(MergeSupport.K_OUTLINE_THEIRS));
+            addOutline(segments, "DATA:merge.outline.base", cache0.get(MergeSupport.K_OUTLINE_BASE));
+        }
         segments.addAll(PromptFormatter.userPromptOnly(ctx));   // the conflict card as AUFTRAG segment
         AiAnswers.Parsed parsed = callModel(ctx, segments, emphasisPrompt);
         JsonNode root = parsed.root();

@@ -27,6 +27,7 @@ import de.jare.javaparser.lite.merge.MergeConflict;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -440,6 +441,131 @@ public class MergeLoopNGTest {
         assertFalse(result.contains("return 99"), result);
         assertFalse(result.contains("return 7"), result);
         assertEquals(new MergeVerifyCalculator(ctx.kind()).calculate(ctx).getDecision(), "verified");
+    }
+
+    // ---- full-class context (outlines) + repair pass for signature changes ----
+
+    @Test
+    public void diagnoseAddsOutlinesSignatureChangesAndRepairFlag() {
+        HarnessModel model = modelWithMergeQuests();
+        // signature change calculate(int) -> calculate(int, boolean): needsRepair=true
+        WorkCache cache = payloadFor(M_BASE, M_OURS, M_THEIRS_UNTOUCHED);
+        CalcContext ctx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DIAGNOSE"), "merge demo/M.java");
+        new MergeDiagnoseCalculator(ctx.kind()).calculate(ctx);
+        String outlineOurs = cache.get(MergeSupport.K_OUTLINE_OURS);
+        assertNotNull(outlineOurs);
+        assertTrue(outlineOurs.contains("M:calculate(int,boolean,)"), outlineOurs);
+        assertTrue(outlineOurs.contains("basisCalc"), outlineOurs);
+        assertFalse(outlineOurs.contains("return neg"), "outline is signatures-only, no bodies: " + outlineOurs);
+        assertTrue(outlineOurs.contains("int,boolean"), outlineOurs);
+        String sigChanges = cache.get(MergeSupport.K_SIG_CHANGES);
+        assertTrue(sigChanges.contains("T:class:M.calculate"), sigChanges);
+        assertTrue(sigChanges.contains("base=") && sigChanges.contains("ours="), sigChanges);
+        assertEquals(cache.get(MergeSupport.K_NEEDS_REPAIR), "true");
+        assertEquals(cache.get(MergeSupport.K_FULL_CONTEXT), "true", "small classes fit the budget");
+
+        // no signature change (Calc example): needsRepair=false
+        WorkCache cache2 = payloadFor(BASE, OURS, THEIRS);
+        CalcContext ctx2 = ctxFor(model, new DefaultCalculatorFactory(model), cache2,
+                Kind.valueOf("MERGE_DIAGNOSE"), "merge Calc.java");
+        new MergeDiagnoseCalculator(ctx2.kind()).calculate(ctx2);
+        assertEquals(cache2.get(MergeSupport.K_NEEDS_REPAIR), "false");
+        assertEquals(cache2.get(MergeSupport.K_SIG_CHANGES), "[]");
+    }
+
+    @Test
+    public void decideSeesOutlineDataSegmentsAndCard() {
+        HarnessModel model = modelWithMergeQuests();
+        WorkCache cache = payloadFor(M_BASE, M_OURS, M_THEIRS_EDITED);
+        CalcContext ctx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DIAGNOSE"), "merge demo/M.java");
+        new MergeDiagnoseCalculator(ctx.kind()).calculate(ctx);
+        String card = cache.get(MergeSupport.K_CARD + "0");
+
+        Modelclass mc = model.modelclass("investigation");
+        List<String> seenSegments = new ArrayList<>();
+        ModelProvider canned = new ModelProvider() {
+            @Override public Modelclass modelclass() { return mc; }
+            @Override public boolean isAvailable() { return true; }
+            @Override public String complete(List<String> segments) {
+                seenSegments.addAll(segments);
+                return "{\"status\":\"DONE\",\"payload\":{\"memberKey\":\"T:class:M.M:calculate(int,)\",\"resolution\":\"KEEP_THEIRS\",\"reason\":\"r\"}}";
+            }
+        };
+        CalcContext cardCtx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DECIDE"), card);
+        new MergeDecideCalculator(cardCtx.kind(), mc, canned,
+                "decide: KEEP_THEIRS KEEP_OURS COMBINE", null).calculate(cardCtx);
+        String all = String.join("\n", seenSegments);
+        assertTrue(seenSegments.get(0).startsWith("SYSTEM:merge.decide"));
+        assertTrue(all.contains("DATA:merge.outline.ours"), "ours outline sent as DATA segment");
+        assertTrue(all.contains("DATA:merge.outline.theirs"), "theirs outline sent as DATA segment");
+        assertTrue(all.contains("M:calculate(int,boolean,)"), "full Soll class visible to the AI");
+        assertTrue(all.contains("basisCalc(x, true) + 1"), "the conflict card body is in the prompt");
+    }
+
+    @Test
+    public void repairRewritesCallSiteOfChangedSignature() {
+        HarnessModel model = modelWithMergeQuests();
+        WorkCache cache = payloadFor(M_BASE, M_OURS, M_THEIRS_UNTOUCHED); // needsRepair=true, no conflicts
+        CalcContext ctx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DIAGNOSE"), "merge demo/M.java");
+        new MergeDiagnoseCalculator(ctx.kind()).calculate(ctx);
+        assertEquals(cache.get(MergeSupport.K_CARD_COUNT), "0");
+        new MergeApplyCalculator(ctx.kind()).calculate(ctx);   // no decisions -> result = mergedSoFar
+        String before = cache.get(MergeSupport.K_RESULT);
+        assertTrue(before.contains("return calculate(x) * 2"), before);   // dangling old-signature call
+
+        Modelclass mc = model.modelclass("investigation");
+        AtomicInteger repairCalls = new AtomicInteger();
+        ModelProvider canned = new ModelProvider() {
+            @Override public Modelclass modelclass() { return mc; }
+            @Override public boolean isAvailable() { return true; }
+            @Override public String complete(List<String> segments) {
+                repairCalls.incrementAndGet();
+                String all = String.join("\n", segments);
+                assertTrue(all.contains("DATA:merge.signatureChanges"), "repair sees the changed signatures");
+                assertTrue(all.contains("AUFTRAG:merge.result"), "repair sees the merged file");
+                return "{\"status\":\"DONE\",\"decision\":\"repaired\",\"score\":92,"
+                        + "\"payload\":{\"memberEdits\":[{\"memberKey\":\"T:class:M.M:twice(int,)\","
+                        + "\"text\":\"public int twice(int x) { return calculate(x, true) * 2; }\"}],"
+                        + "\"fullFile\":\"\",\"reason\":\"twice uses the new signature\"}}";
+            }
+        };
+        CalcResult rep = new de.jare.harness.main.calculator.MergeRepairCalculator(
+                ctx.kind(), mc, canned, "repair-prompt", null).calculate(ctx);
+        assertEquals(rep.getDecision(), "repaired");
+        assertEquals(repairCalls.get(), 1);
+        String after = cache.get(MergeSupport.K_RESULT);
+        assertTrue(after.contains("return calculate(x, true) * 2"), after);
+        assertFalse(after.contains("return calculate(x) * 2"), after);
+        assertEquals(cache.get(MergeSupport.K_REPAIRED), "1");
+        assertEquals(new MergeVerifyCalculator(ctx.kind()).calculate(ctx).getDecision(), "verified");
+    }
+
+    @Test
+    public void repairSkippedWithoutSignatureChanges() {
+        HarnessModel model = modelWithMergeQuests();
+        WorkCache cache = payloadFor(BASE, OURS, THEIRS);   // needsRepair=false
+        CalcContext ctx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DIAGNOSE"), "merge Calc.java");
+        new MergeDiagnoseCalculator(ctx.kind()).calculate(ctx);
+        new MergeApplyCalculator(ctx.kind()).calculate(ctx);
+        Modelclass mc = model.modelclass("investigation");
+        AtomicInteger repairCalls = new AtomicInteger();
+        ModelProvider canned = new ModelProvider() {
+            @Override public Modelclass modelclass() { return mc; }
+            @Override public boolean isAvailable() { return true; }
+            @Override public String complete(List<String> segments) {
+                repairCalls.incrementAndGet();
+                return "{}";
+            }
+        };
+        CalcResult rep = new de.jare.harness.main.calculator.MergeRepairCalculator(
+                ctx.kind(), mc, canned, "repair-prompt", null).calculate(ctx);
+        assertEquals(rep.getDecision(), "skipped");
+        assertEquals(repairCalls.get(), 0, "no signature changes -> no AI repair call");
     }
 
     @Test

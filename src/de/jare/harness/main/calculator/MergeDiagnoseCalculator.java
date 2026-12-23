@@ -84,6 +84,22 @@ public class MergeDiagnoseCalculator implements HarnessCalculator {
             cards.add(card.toString());
         }
         if (cache != null) {
+            // full-class context as compact outlines (signatures only, no bodies) + signature changes
+            String outlineBase = base == null ? "" : MergeSupport.outlineOf(base);
+            String outlineOurs = MergeSupport.outlineOf(ours);
+            String outlineTheirs = MergeSupport.outlineOf(theirs);
+            cache.put(MergeSupport.K_OUTLINE_BASE, outlineBase);
+            cache.put(MergeSupport.K_OUTLINE_OURS, outlineOurs);
+            cache.put(MergeSupport.K_OUTLINE_THEIRS, outlineTheirs);
+            List<String> sigChanges = base == null ? List.of() : MergeSupport.signatureChanges(base, ours);
+            cache.put(MergeSupport.K_SIG_CHANGES, MergeSupport.stringArrayToJson(sigChanges));
+            cache.put(MergeSupport.K_NEEDS_REPAIR, sigChanges.isEmpty() ? "false" : "true");
+            long total = outlineBase.length() + outlineOurs.length() + outlineTheirs.length();
+            for (String c : cards) {
+                total += c.length();
+            }
+            cache.put(MergeSupport.K_FULL_CONTEXT,
+                    total <= MergeSupport.MAX_FULL_CONTEXT_CHARS ? "true" : "false");
             cache.put(MergeSupport.K_CARD_COUNT, String.valueOf(cards.size()));
             for (int i = 0; i < cards.size(); i++) {
                 cache.put(MergeSupport.K_CARD + i, cards.get(i));

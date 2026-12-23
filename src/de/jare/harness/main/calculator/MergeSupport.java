@@ -46,6 +46,15 @@ public final class MergeSupport {
     public static final String K_APPLIED = "merge.applied";
     public static final String K_RESULT = "merge.result";
     public static final String K_FALLBACK = "merge.fallback";
+    public static final String K_OUTLINE_BASE = "merge.outline.base";
+    public static final String K_OUTLINE_OURS = "merge.outline.ours";
+    public static final String K_OUTLINE_THEIRS = "merge.outline.theirs";
+    public static final String K_SIG_CHANGES = "merge.signatureChanges";
+    public static final String K_NEEDS_REPAIR = "merge.needsRepair";
+    public static final String K_FULL_CONTEXT = "merge.fullContext";
+    public static final String K_REPAIRED = "merge.repaired";
+    /** char budget for outlines+cards before diagnose falls back to cards-only prompts. */
+    public static final int MAX_FULL_CONTEXT_CHARS = 9000;
 
     public static final String LOOP_MERGE = "merge";
     public static final String LOOP_MERGE_CARD = "merge_card";
@@ -291,6 +300,122 @@ public final class MergeSupport {
             }
         }
         return false;
+    }
+
+    /**
+     * Signatures-only outline of a whole compilation unit (types + member keys + signatures,
+     * NO bodies) - the compact "full class" context for the decide/repair prompts.
+     */
+    public static String outlineOf(LiteCompilationUnit unit) {
+        StringBuilder sb = new StringBuilder();
+        if (unit != null) {
+            appendOutline(sb, "", unit.getTypes());
+        }
+        return sb.toString();
+    }
+
+    private static void appendOutline(StringBuilder sb, String prefix, List<TypeDecl> types) {
+        if (types == null) {
+            return;
+        }
+        for (TypeDecl t : types) {
+            String path = prefix + LiteNorm.typeKey(t);
+            sb.append("type ").append(path).append('\n');
+            if (t.getFields() != null) {
+                for (FieldDecl f : t.getFields()) {
+                    sb.append("  ").append(LiteNorm.fieldKey(f)).append("  sig=").append(LiteNorm.fieldSig(f)).append('\n');
+                }
+            }
+            if (t.getMethods() != null) {
+                for (MethodDecl m : t.getMethods()) {
+                    sb.append("  ").append(LiteNorm.methodKey(m)).append("  sig=").append(LiteNorm.methodSig(m)).append('\n');
+                }
+            }
+            appendOutline(sb, path + ".", t.getNestedTypes());
+        }
+    }
+
+    /** path -> signature map of a unit (types, methods, fields). */
+    public static java.util.Map<String, String> sigMap(LiteCompilationUnit unit) {
+        java.util.Map<String, String> map = new java.util.LinkedHashMap<>();
+        if (unit != null) {
+            collectSig(map, "", unit.getTypes());
+        }
+        return map;
+    }
+
+    private static void collectSig(java.util.Map<String, String> map, String prefix, List<TypeDecl> types) {
+        if (types == null) {
+            return;
+        }
+        for (TypeDecl t : types) {
+            String path = prefix + LiteNorm.typeKey(t);
+            map.put(path, LiteNorm.typeSig(t));
+            if (t.getFields() != null) {
+                for (FieldDecl f : t.getFields()) {
+                    map.put(path + "." + LiteNorm.fieldKey(f), LiteNorm.fieldSig(f));
+                }
+            }
+            if (t.getMethods() != null) {
+                for (MethodDecl m : t.getMethods()) {
+                    map.put(path + "." + LiteNorm.methodKey(m), LiteNorm.methodSig(m));
+                }
+            }
+            collectSig(map, path + ".", t.getNestedTypes());
+        }
+    }
+
+    /**
+     * Members whose SIGNATURE changed between base and ours - matched by simple NAME within the
+     * same type (a signature change means a different member key, e.g. {@code calculate(int,)} ->
+     * {@code calculate(int,boolean,)}). Returns human-readable {@code "typePath.name | baseSig ->
+     * oursSig"} entries - the call-site break candidates a repair pass must look at. Pure
+     * additions/removals are not listed (they surface as merge conflicts instead).
+     */
+    public static List<String> signatureChanges(LiteCompilationUnit base, LiteCompilationUnit ours) {
+        List<String> out = new ArrayList<>();
+        if (base == null || ours == null) {
+            return out;
+        }
+        java.util.Map<String, String> b = sigMapByName(base);
+        java.util.Map<String, String> o = sigMapByName(ours);
+        for (var e : o.entrySet()) {
+            String bs = b.get(e.getKey());
+            if (bs != null && !bs.equals(e.getValue())) {
+                out.add(e.getKey() + " | base=" + bs + " | ours=" + e.getValue());
+            }
+        }
+        return out;
+    }
+
+    /** name-keyed (typePath.simpleName) -> signature map: survives key changes on signature edits. */
+    public static java.util.Map<String, String> sigMapByName(LiteCompilationUnit unit) {
+        java.util.Map<String, String> map = new java.util.LinkedHashMap<>();
+        if (unit != null) {
+            collectSigByName(map, "", unit.getTypes());
+        }
+        return map;
+    }
+
+    private static void collectSigByName(java.util.Map<String, String> map, String prefix, List<TypeDecl> types) {
+        if (types == null) {
+            return;
+        }
+        for (TypeDecl t : types) {
+            String path = prefix + LiteNorm.typeKey(t);
+            map.put(path, LiteNorm.typeSig(t));
+            if (t.getFields() != null) {
+                for (FieldDecl f : t.getFields()) {
+                    map.put(path + "." + f.getName(), LiteNorm.fieldSig(f));
+                }
+            }
+            if (t.getMethods() != null) {
+                for (MethodDecl m : t.getMethods()) {
+                    map.put(path + "." + m.getName(), LiteNorm.methodSig(m));
+                }
+            }
+            collectSigByName(map, path + ".", t.getNestedTypes());
+        }
     }
 
     /** Parses a COMBINE member snippet by wrapping it in a dummy class and extracting the member. */
