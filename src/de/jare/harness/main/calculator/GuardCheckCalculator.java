@@ -23,7 +23,7 @@ import java.util.List;
  * The named calculator {@code "guard.check"} (registered in the main tooling factory), the
  * first pass of the GUARD quest at the main loop's START (§15.6): classifies the raw user
  * prompt against dangerous content / prompt injection with a small scoring model (params
- * {@code "model"}, e.g. phi4-mini). The system prompt is a config param ({@code "systemPrompt"})
+ * {@code "model"}, e.g. llama2:13b). The system prompt is a config param ({@code "systemPrompt"})
  * so mutations can be tried purely at the config level.
  *
  * Answer contract (strict JSON): {@code {"status":"DONE","decision":"...","score":0-100,

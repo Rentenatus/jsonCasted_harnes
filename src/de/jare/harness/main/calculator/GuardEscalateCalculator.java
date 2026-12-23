@@ -21,7 +21,7 @@ import java.util.List;
  * second pass of the GUARD quest (§15.6): only runs when {@code "guard.check"} left the verdict
  * {@code SUSPICIOUS} in the WorkCache ({@code guard.verdict}); otherwise it skips with
  * {@code "no-escalation"}. On escalation it re-judges the prompt with the bigger evaluation
- * model (params {@code "model"}, e.g. granite3.3:8b), the first verdict + reason included in
+ * model (params {@code "model"}, e.g. wizard-math:13b), the first verdict + reason included in
  * the prompt. The final verdict lands as {@code guard.finalVerdict}; BLOCKED steers a DOMAIN
  * throw (CATCH fires, run stops).
  *

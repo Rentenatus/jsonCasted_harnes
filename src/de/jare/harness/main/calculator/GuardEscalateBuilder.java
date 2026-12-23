@@ -13,7 +13,7 @@ import de.jare.harness.model.Modelclass;
 
 /**
  * The builder of the {@code "guard.escalate"} calculator ({@link GuardEscalateCalculator}) -
- * understands the params {@code "model"} (the bigger evaluation model, e.g. granite3.3:8b;
+ * understands the params {@code "model"} (the bigger evaluation model, e.g. wizard-math:13b;
  * fallback purpose "evaluation"), {@code "systemPrompt"} and {@code "emphasisPrompt"}.
  *
  * @author Janusch Rentenatus

@@ -13,7 +13,7 @@ import de.jare.harness.model.Modelclass;
 
 /**
  * The builder of the {@code "guard.check"} calculator ({@link GuardCheckCalculator}) -
- * understands the params {@code "model"} (the small scoring model, e.g. phi4-mini; fallback
+ * understands the params {@code "model"} (the small scoring model, e.g. llama2:13b; fallback
  * purpose "scoring"), {@code "systemPrompt"} and {@code "emphasisPrompt"} (mutable purely at
  * config level).
  *

@@ -37,8 +37,8 @@ public class GuardVerdictNGTest {
             model.addQuest(new Quest(kind).addSlot(new Slot(kind.name().toLowerCase() + ".base")
                     .calculator(CalculatorNode.atomic(CalculatorNode.IMPL_DETERMINISTIC))));
         }
-        model.addModelclass(new Modelclass("ollama", "phi4-mini:latest", "scoring", 4, 0.3, false));
-        model.addModelclass(new Modelclass("ollama", "granite3.3:8b", "evaluation", 8, 0.5, false));
+        model.addModelclass(new Modelclass("ollama", "llama2:13b", "scoring", 13, 0.6, false));
+        model.addModelclass(new Modelclass("ollama", "wizard-math:13b", "evaluation", 13, 0.6, false));
         return model;
     }
 
@@ -85,12 +85,12 @@ public class GuardVerdictNGTest {
 
     private static CalculatorNode guardCheckNode() {
         return CalculatorNode.atomic(CalculatorNode.IMPL_AI).calculator("guard.check")
-                .params(Map.of("model", "phi4-mini:latest", "systemPrompt", "guard prompt", "emphasisPrompt", "Attention: You must strictly adhere to the JSON structure!"));
+                .params(Map.of("model", "llama2:13b", "systemPrompt", "guard prompt", "emphasisPrompt", "Attention: You must strictly adhere to the JSON structure!"));
     }
 
     private static CalculatorNode guardEscalateNode() {
         return CalculatorNode.atomic(CalculatorNode.IMPL_AI).calculator("guard.escalate")
-                .params(Map.of("model", "granite3.3:8b", "systemPrompt", "escalation prompt"));
+                .params(Map.of("model", "wizard-math:13b", "systemPrompt", "escalation prompt"));
     }
 
     @Test

@@ -20,7 +20,7 @@ import java.util.List;
 /**
  * The named calculator {@code "scoring.countQuests"} (registered in the main tooling factory).
  * Counts how many distinct quests the user prompt contains, using a small scoring model
- * (params {@code "model"}, e.g. phi4-mini). The system prompt is a config param
+ * (params {@code "model"}, e.g. llama2:13b). The system prompt is a config param
  * ({@code "systemPrompt"}) so mutations can be tried purely at the config level.
  *
  * Answer contract (strict JSON): {@code {"status":"DONE","decision":"counted","score":100,

@@ -25,7 +25,7 @@ public class ScoringCountQuestsBuilder implements CalculatorBuilder {
     private String systemPrompt;
     private String emphasisPrompt;
 
-    /** Typed setter: the concrete model, e.g. "phi4-mini:latest". */
+    /** Typed setter: the concrete model, e.g. "llama2:13b". */
     public ScoringCountQuestsBuilder withModel(String model) {
         this.model = model;
         return this;

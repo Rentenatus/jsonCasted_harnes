@@ -41,7 +41,7 @@ public class EvaluateProgressNGTest {
             model.addQuest(new Quest(kind).addSlot(new Slot(kind.name().toLowerCase() + ".base")
                     .calculator(CalculatorNode.atomic(CalculatorNode.IMPL_DETERMINISTIC))));
         }
-        model.addModelclass(new Modelclass("ollama", "phi4-mini:latest", "scoring", 4, 0.3, false));
+        model.addModelclass(new Modelclass("ollama", "llama2:13b", "scoring", 13, 0.6, false));
         model.addModelclass(new Modelclass("ollama", "glm-4.7-flash:latest", "evaluation", 30, 1.0, true));
         return model;
     }
@@ -77,7 +77,7 @@ public class EvaluateProgressNGTest {
     }
 
     private static java.util.Map<String, String> progressParams() {
-        return java.util.Map.of("model", "phi4-mini:latest",
+        return java.util.Map.of("model", "llama2:13b",
                 "systemPrompt", "PROGRESS evaluator. prev={data.previousAnswer} curr={data.answer}");
     }
 
