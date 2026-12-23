@@ -1,13 +1,22 @@
 {
   "name": "default-harness",
   "version": "1.0.0",
-  "kinddefs": [],
+  "kinddefs": [
+    "MERGE_DIAGNOSE",
+    "MERGE_DECIDE",
+    "MERGE_APPLY",
+    "MERGE_VERIFY",
+    "MERGE_FALLBACK",
+    "MERGE_REPAIR",
+    "MERGE_TRIAGE"
+  ],
   "taskTypes": [
     "AskAi",
     "RESEARCH",
     "CODE_EDIT",
     "TEST_RUN",
-    "SUMMARIZE"
+    "SUMMARIZE",
+    "MERGE_FILE"
   ],
   "promptBudgets": {
     "SYSTEM": 2,
@@ -446,6 +455,129 @@
           }
         }
       ]
+    },
+    {
+      "kind": "MERGE_DIAGNOSE",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.diagnose",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "deterministic",
+            "calculator": "merge.diagnose"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "MERGE_DECIDE",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.decide",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "ai",
+            "calculator": "merge.decide",
+            "params": {
+              "model": "nemotron3:33b",
+              "systemPrompt": "You are the merge decider of a structured three-way Java merge (base = last generated, ours = new generated, theirs = user-edited). The user prompt below is ONE conflict card with the member snippets of all three sides. Decide the resolution for this member ONLY: KEEP_THEIRS (keep the user version), KEEP_OURS (take the generated version), or COMBINE (write a merged member yourself in mergedText - a single valid Java member, e.g. one method or field, NO class wrapper). Never change a crash region (card line \"crash: true\") - answer KEEP_THEIRS for those. Answer with strict JSON only, no explanation: {\"status\":\"DONE\",\"decision\":\"decided\",\"score\":0-100,\"payload\":{\"memberKey\":\"...\",\"resolution\":\"KEEP_THEIRS|KEEP_OURS|COMBINE\",\"mergedText\":\"...only for COMBINE...\",\"reason\":\"one short sentence\"}}.",
+              "emphasisPrompt": "Attention: You must strictly adhere to the JSON structure! Answer with strict JSON only, no other text, no markdown fences.",
+              "temperature": "0.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "MERGE_APPLY",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.apply",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "deterministic",
+            "calculator": "merge.apply"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "MERGE_VERIFY",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.verify",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "deterministic",
+            "calculator": "merge.verify"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "MERGE_FALLBACK",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.fallback",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "deterministic",
+            "calculator": "merge.fallback"
+          }
+        }
+      ]
+    },
+    {
+      "kind": "MERGE_REPAIR",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.repair",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "ai",
+            "calculator": "merge.repair",
+            "params": {
+              "model": "nemotron3:33b",
+              "systemPrompt": "You are the repair pass of a structured three-way Java merge. The generator changed member signatures (DATA:merge.signatureChanges); user code may still call the old signatures - the signature-level merge cannot see call sites. Below (AUFTRAG) is the already merged file (merge.result), plus signatures-only outlines of the generated (ours) and the user (theirs) class as DATA segments. Fix ONLY what is needed so every call site matches an existing member: return memberEdits = a list of {\"memberKey\":\"...\",\"text\":\"...\"} where text is a single complete Java member (method or field, NO class wrapper) replacing that member in the merged file - e.g. rewrite a caller of the old signature to the new one. Prefer memberEdits; return fullFile (the whole fixed file) ONLY when memberEdits is empty. Answer with strict JSON only, no explanation: {\"status\":\"DONE\",\"decision\":\"repaired\",\"score\":0-100,\"payload\":{\"memberEdits\":[...],\"fullFile\":\"\",\"reason\":\"one short sentence\"}}.",
+              "emphasisPrompt": "Attention: You must strictly adhere to the JSON structure! Answer with strict JSON only, no other text, no markdown fences.",
+              "temperature": "0.0"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "kind": "MERGE_TRIAGE",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.triage",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "ai",
+            "calculator": "merge.triage",
+            "params": {
+              "model": "llama2:13b",
+              "systemPrompt": "You are the context triage of a structured three-way Java merge. Below: signatures-only outlines of base/ours/theirs (DATA segments) and one header per conflict card (AUFTRAG) WITHOUT member bodies. For EACH conflict card decide: \"full\" = the decide step needs the member bodies of all three sides (semantic change, body matters), \"sig\" = the signatures/outline are enough (e.g. pure rename, annotation, visibility change, trivial body tweak). Default to \"full\" when unsure. Answer with strict JSON only, no explanation: {\"status\":\"DONE\",\"decision\":\"triaged\",\"score\":0-100,\"payload\":{\"cards\":[{\"index\":0,\"context\":\"full|sig\"}, ...]}} with one entry per card index.",
+              "emphasisPrompt": "Attention: You must strictly adhere to the JSON structure! Answer with strict JSON only, no other text, no markdown fences.",
+              "temperature": "0.0"
+            }
+          }
+        }
+      ]
     }
   ],
   "loops": [
@@ -592,6 +724,71 @@
           "id": "rag_prune",
           "kind": "RAG_PRUNE",
           "trigger": "CLOSE"
+        }
+      ]
+    },
+    {
+      "id": "merge",
+      "items": [
+        {
+          "id": "abort",
+          "kind": "ABORT",
+          "trigger": "START"
+        },
+        {
+          "id": "diagnose",
+          "kind": "MERGE_DIAGNOSE",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "triage",
+          "kind": "MERGE_TRIAGE",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "apply",
+          "kind": "MERGE_APPLY",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "repair",
+          "kind": "MERGE_REPAIR",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "verify",
+          "kind": "MERGE_VERIFY",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "err",
+          "kind": "MERGE_FALLBACK",
+          "trigger": "CATCH"
+        },
+        {
+          "id": "close",
+          "kind": "CLOSE",
+          "trigger": "CLOSE"
+        }
+      ]
+    },
+    {
+      "id": "merge_card",
+      "items": [
+        {
+          "id": "abort",
+          "kind": "ABORT",
+          "trigger": "START"
+        },
+        {
+          "id": "decide",
+          "kind": "MERGE_DECIDE",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "err",
+          "kind": "MERGE_FALLBACK",
+          "trigger": "CATCH"
         }
       ]
     }
