@@ -126,7 +126,37 @@ public final class MergeSupport {
         return arr.toString();
     }
 
-    /** Finds a (possibly nested) type by dot path of simple names; null when absent. */
+    /**
+     * Splits a conflict member key into type path + member segment. Key format of the lite merger:
+     * {@code T:class:Outer.T:class:Inner.M:method(int,)} - type segments start with {@code "T:"},
+     * the member is the last dot segment (member keys themselves contain no dot).
+     * Returns {typePath, member}; typePath is "" for a member of the first top-level type.
+     */
+    public static String[] splitKey(String memberKey) {
+        if (memberKey == null || memberKey.isBlank()) {
+            return new String[]{"", ""};
+        }
+        int lastDot = memberKey.lastIndexOf('.');
+        String typePart = lastDot < 0 ? "" : memberKey.substring(0, lastDot);
+        String member = lastDot < 0 ? memberKey : memberKey.substring(lastDot + 1);
+        if (!typePart.contains("T:")) {
+            return new String[]{typePart, member};   // plain "Type.member" form
+        }
+        List<String> segs = new ArrayList<>();
+        int i = 0;
+        while (i < typePart.length()) {
+            int next = typePart.indexOf(".T:", i);
+            if (next < 0) {
+                segs.add(typePart.substring(i));
+                break;
+            }
+            segs.add(typePart.substring(i, next));
+            i = next + 1;
+        }
+        return new String[]{String.join(".", segs), member};
+    }
+
+    /** Finds a (possibly nested) type by merger path (type segments are {@code T:...} keys). */
     public static TypeDecl findType(LiteCompilationUnit unit, String typePath) {
         if (unit == null || typePath == null || typePath.isEmpty()) {
             return null;
@@ -138,7 +168,7 @@ public final class MergeSupport {
             found = null;
             if (level != null) {
                 for (TypeDecl t : level) {
-                    if (seg.equals(t.getName())) {
+                    if (seg.equals(LiteNorm.typeKey(t)) || seg.equals(t.getName())) {
                         found = t;
                         break;
                     }
@@ -160,9 +190,9 @@ public final class MergeSupport {
         if (unit == null || memberKey == null || memberKey.isBlank()) {
             return null;
         }
-        int dot = memberKey.lastIndexOf('.');
-        String typePath = dot < 0 ? "" : memberKey.substring(0, dot);
-        String member = dot < 0 ? memberKey : memberKey.substring(dot + 1);
+        String[] km = splitKey(memberKey);
+        String typePath = km[0];
+        String member = km[1];
         TypeDecl t = typePath.isEmpty() ? (unit.getTypes() != null && !unit.getTypes().isEmpty()
                 ? unit.getTypes().get(0) : null) : findType(unit, typePath);
         if (t == null) {
@@ -225,9 +255,9 @@ public final class MergeSupport {
         if (unit == null || memberKey == null || newNode == null) {
             return false;
         }
-        int dot = memberKey.lastIndexOf('.');
-        String typePath = dot < 0 ? "" : memberKey.substring(0, dot);
-        String member = dot < 0 ? memberKey : memberKey.substring(dot + 1);
+        String[] km = splitKey(memberKey);
+        String typePath = km[0];
+        String member = km[1];
         TypeDecl t = typePath.isEmpty() ? (unit.getTypes() != null && !unit.getTypes().isEmpty()
                 ? unit.getTypes().get(0) : null) : findType(unit, typePath);
         if (t == null) {

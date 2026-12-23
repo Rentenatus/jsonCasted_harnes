@@ -265,6 +265,183 @@ public class MergeLoopNGTest {
         assertEquals(cache.get(MergeSupport.K_FALLBACK), "true");
     }
 
+    // ---- signature change of calculate(int) -> calculate(int, boolean) by the generator ----
+
+    private static final String M_BASE = """
+            package demo;
+            public class M {
+                public int calculate(int x) { return basisCalc(x, true); }
+                public int basisCalc(int x, boolean neg) { return neg ? -x : x; }
+            }
+            """;
+
+    /** gen changes the signature of calculate. */
+    private static final String M_OURS = """
+            package demo;
+            public class M {
+                public int calculate(int x, boolean neg) { return basisCalc(x, neg); }
+                public int basisCalc(int x, boolean neg) { return neg ? -x : x; }
+            }
+            """;
+
+    /** user did NOT touch calculate, only added a caller of the old signature. */
+    private static final String M_THEIRS_UNTOUCHED = """
+            package demo;
+            public class M {
+                public int calculate(int x) { return basisCalc(x, true); }
+                public int basisCalc(int x, boolean neg) { return neg ? -x : x; }
+                public int twice(int x) { return calculate(x) * 2; }
+            }
+            """;
+
+    /** user edited the body of calculate(int) - the signature change becomes a real conflict. */
+    private static final String M_THEIRS_EDITED = """
+            package demo;
+            public class M {
+                public int calculate(int x) { return basisCalc(x, true) + 1; } // user tweak
+                public int basisCalc(int x, boolean neg) { return neg ? -x : x; }
+            }
+            """;
+
+    /** Runs the phase-1 merge like the jc MergeEngine does and builds the merge.* payload. */
+    private static WorkCache payloadFor(String base, String ours, String theirs) {
+        var b = de.jare.javaparser.lite.JavaLiteParserService.parse(base);
+        var o = de.jare.javaparser.lite.JavaLiteParserService.parse(ours);
+        var t = de.jare.javaparser.lite.JavaLiteParserService.parse(theirs);
+        var r = de.jare.javaparser.lite.merge.LiteThreeWayMerger.merge(b, o, t);
+        java.util.List<MergeConflict> open = new java.util.ArrayList<>();
+        for (MergeConflict c : r.getConflicts()) {
+            if (c.getRule() != MergeConflict.Rule.CRASH_REGION) {
+                open.add(c.asOpen());   // what MergeEngine does with agentMerge=true
+            }
+        }
+        String merged = de.jare.javaparser.lite.JavaLitePrinter.print(r.getMerged());
+        WorkCache cache = new WorkCache();
+        cache.put(MergeSupport.K_REL, "demo/M.java");
+        cache.put(MergeSupport.K_BASE, base);
+        cache.put(MergeSupport.K_OURS, ours);
+        cache.put(MergeSupport.K_THEIRS, theirs);
+        cache.put(MergeSupport.K_MERGED, merged);
+        cache.put(MergeSupport.K_CONFLICTS, MergeSupport.conflictsToJson(open));
+        cache.put(MergeSupport.K_CRASH, "[]");
+        cache.put(MergeSupport.K_NOTE, "");
+        return cache;
+    }
+
+    @Test
+    public void signatureChangeUserUntouched_noConflictAgentNotCalled() {
+        HarnessModel model = modelWithMergeQuests();
+        WorkCache cache = payloadFor(M_BASE, M_OURS, M_THEIRS_UNTOUCHED);
+        CalcContext ctx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DIAGNOSE"), "merge demo/M.java");
+        CalcResult r = new MergeDiagnoseCalculator(ctx.kind()).calculate(ctx);
+        assertEquals(cache.get(MergeSupport.K_CARD_COUNT), "0", "no OPEN conflicts -> no cards");
+        assertFalse(r.getLoopAction() instanceof LoopSplit, "no split -> the merge_card subloop (and its AI) never runs");
+        // deterministic result: old calculate removed, new signature inserted, twice() kept
+        String merged = cache.get(MergeSupport.K_MERGED);
+        assertTrue(merged.contains("calculate(int x, boolean neg)"), merged);
+        assertTrue(merged.contains("twice(int x)"), merged);
+        assertFalse(merged.contains("calculate(int x) {"), merged);
+    }
+
+    @Test
+    public void signatureChangeUserEdited_conflictCardThenAiKeepTheirs() {
+        HarnessModel model = modelWithMergeQuests();
+        WorkCache cache = payloadFor(M_BASE, M_OURS, M_THEIRS_EDITED);
+        CalcContext ctx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DIAGNOSE"), "merge demo/M.java");
+        CalcResult r = new MergeDiagnoseCalculator(ctx.kind()).calculate(ctx);
+        assertEquals(cache.get(MergeSupport.K_CARD_COUNT), "1");
+        assertTrue(r.getLoopAction() instanceof LoopSplit, "one card -> split into merge_card");
+        String card = cache.get(MergeSupport.K_CARD + "0");
+        assertTrue(card.contains("rule: REMOVED_BY_GEN_USER_CHANGED"), card);
+        assertTrue(card.contains("member: ") && card.contains("calculate(int,)"), card);
+        assertTrue(card.contains("basisCalc(x, true) + 1"), "theirs snippet carries the user edit: " + card);
+        // the card shows that ours no longer has this member (empty OURS section)
+        int oursIdx = card.indexOf("--- OURS member");
+        int theirsIdx = card.indexOf("--- THEIRS member");
+        assertTrue(oursIdx >= 0 && theirsIdx > oursIdx);
+        assertEquals(card.substring(oursIdx + "--- OURS member (generated) ---".length(), theirsIdx).trim(), "",
+                "OURS has no such member (signature changed): " + card);
+
+        // the AI decision (canned) - KEEP_THEIRS keeps the user's old-signature method
+        String aiAnswer = "{\"status\":\"DONE\",\"decision\":\"decided\",\"score\":95,"
+                + "\"payload\":{\"memberKey\":\"T:class:M.M:calculate(int,)\",\"resolution\":\"KEEP_THEIRS\","
+                + "\"reason\":\"user tweak must survive alongside the new signature\"}}";
+        Modelclass mc = model.modelclass("investigation");
+        ModelProvider canned = new ModelProvider() {
+            @Override public Modelclass modelclass() { return mc; }
+            @Override public boolean isAvailable() { return true; }
+            @Override public String complete(List<String> segments) {
+                // prove what the model actually saw: system prompt + the card as user message
+                assertTrue(segments.get(0).startsWith("SYSTEM:merge.decide"), segments.get(0));
+                assertTrue(segments.get(0).contains("COMBINE"), "decider prompt explains COMBINE");
+                assertTrue(String.join("\n", segments).contains("basisCalc(x, true) + 1"), "card reached the model");
+                return aiAnswer;
+            }
+        };
+        CalcContext cardCtx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DECIDE"), card);
+        CalcResult dec = new MergeDecideCalculator(cardCtx.kind(), mc, canned, "decide-prompt: resolutions KEEP_THEIRS KEEP_OURS COMBINE", null)
+                .calculate(cardCtx);
+        assertEquals(dec.getDecision(), "decided");
+        // check the AI output that landed in the cache
+        String decision = cache.get(MergeSupport.K_DECISION + "T:class:M.M:calculate(int,)");
+        assertNotNull(decision);
+        assertTrue(decision.contains("KEEP_THEIRS"), decision);
+        assertTrue(decision.contains("user tweak must survive"), decision);
+
+        // apply: KEEP_THEIRS leaves the user member; the new signature was inserted by phase 1
+        new MergeApplyCalculator(ctx.kind()).calculate(ctx);
+        String result = cache.get(MergeSupport.K_RESULT);
+        assertTrue(result.contains("basisCalc(x, true) + 1"), result);
+        assertTrue(result.contains("calculate(int x, boolean neg)"), result);
+        assertFalse(LiteDiagnostics.hasUnitErrors(
+                JavaLiteParserService.parse(result)));
+        assertEquals(new MergeVerifyCalculator(ctx.kind()).calculate(ctx).getDecision(), "verified");
+    }
+
+    @Test
+    public void bothChangedCombineGraftsExactlyTheAiMergedText() {
+        HarnessModel model = modelWithMergeQuests();
+        // same signature, both sides changed the body -> BOTH_CHANGED
+        WorkCache cache = payloadFor(BASE, OURS, THEIRS);
+        CalcContext ctx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DIAGNOSE"), "merge de/jare/demo/Calc.java");
+        new MergeDiagnoseCalculator(ctx.kind()).calculate(ctx);
+        String card = cache.get(MergeSupport.K_CARD + "0");
+        assertTrue(card.contains("rule: BOTH_CHANGED"), card);
+
+        String aiMergedText = "public int basis() {\n    return 42; // combined\n}";
+        String aiAnswer = "{\"status\":\"DONE\",\"decision\":\"decided\",\"score\":88,"
+                + "\"payload\":{\"memberKey\":\"Calc.M:basis()\",\"resolution\":\"COMBINE\","
+                + "\"mergedText\":\"" + aiMergedText.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+                + "\",\"reason\":\"combined\"}}";
+        Modelclass mc = model.modelclass("investigation");
+        ModelProvider canned = new ModelProvider() {
+            @Override public Modelclass modelclass() { return mc; }
+            @Override public boolean isAvailable() { return true; }
+            @Override public String complete(List<String> segments) { return aiAnswer; }
+        };
+        CalcContext cardCtx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DECIDE"), card);
+        new MergeDecideCalculator(cardCtx.kind(), mc, canned, "decide-prompt: resolutions KEEP_THEIRS KEEP_OURS COMBINE", null).calculate(cardCtx);
+
+        // the AI output in the cache carries exactly the COMBINE resolution + mergedText
+        String decision = cache.get(MergeSupport.K_DECISION + "Calc.M:basis()");
+        assertTrue(decision.contains("COMBINE"), decision);
+        assertTrue(decision.contains("return 42"), decision);
+
+        // apply grafts the AI's mergedText as the member body
+        new MergeApplyCalculator(ctx.kind()).calculate(ctx);
+        String result = cache.get(MergeSupport.K_RESULT);
+        assertTrue(result.contains("return 42"), "COMBINE text grafted: " + result);
+        assertTrue(result.contains("combined"), result);
+        assertFalse(result.contains("return 99"), result);
+        assertFalse(result.contains("return 7"), result);
+        assertEquals(new MergeVerifyCalculator(ctx.kind()).calculate(ctx).getDecision(), "verified");
+    }
+
     @Test
     public void mergeAgentTransportsRequestIntoLoopRunAndReadsResult() throws Exception {
         // project dir with a model whose merge.decide is deterministic (fallback) - no live Ollama
