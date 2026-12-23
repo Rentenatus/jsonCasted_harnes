@@ -23,7 +23,7 @@ public class CompleteCheckBuilder implements CalculatorBuilder {
     private String model;
     private String systemPrompt;
 
-    /** Typed setter: the concrete model, e.g. "granite3.3:8b". */
+    /** Typed setter: the concrete model, e.g. "wizard-math:13b". */
     public CompleteCheckBuilder withModel(String model) {
         this.model = model;
         return this;

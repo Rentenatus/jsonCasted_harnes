@@ -122,7 +122,7 @@ public class HarnessCodecNGTest {
     @Test
     public void testNamedCalculatorResolvesViaRegistry() {
         HarnessModel model = sampleModel();
-        model.addModelclass(new Modelclass("ollama", "phi4-mini:latest", "scoring", 4, 0.3, false));
+        model.addModelclass(new Modelclass("ollama", "llama2:13b", "scoring", 13, 0.6, false));
         if (model.questFor(Kind.SPLIT) == null) {
             model.addQuest(new Quest(Kind.SPLIT).addSlot(new Slot("split.base")
                     .calculator(CalculatorNode.atomic(CalculatorNode.IMPL_DETERMINISTIC))));
@@ -137,19 +137,19 @@ public class HarnessCodecNGTest {
 
         // params survive the codec round trip
         CalculatorNode withParams = CalculatorNode.atomic(CalculatorNode.IMPL_AI)
-                .calculator("scoring.countQuests").params(java.util.Map.of("model", "phi4-mini:latest", "systemPrompt", "count quests"));
+                .calculator("scoring.countQuests").params(java.util.Map.of("model", "llama2:13b", "systemPrompt", "count quests"));
         model.questFor(Kind.SPLIT).baseSlot().calculator(withParams);
         HarnessModel loadedParams = HarnessModelCodec.fromJson(HarnessModelCodec.toJson(model));
         CalculatorNode pn = loadedParams.questFor(Kind.SPLIT).baseSlot().getCalculator();
-        Assert.assertEquals(pn.getParams(), java.util.Map.of("model", "phi4-mini:latest", "systemPrompt", "count quests"));
+        Assert.assertEquals(pn.getParams(), java.util.Map.of("model", "llama2:13b", "systemPrompt", "count quests"));
 
-        // the factory resolves the name to a real AiCalculator bound via params to phi4-mini
+        // the factory resolves the name to a real AiCalculator bound via params to llama2:13b
         DefaultCalculatorFactory factory = new DefaultCalculatorFactory(loadedParams);
         HarnessCalculator calc = factory.createAtomic(pn, Kind.SPLIT);
         Assert.assertTrue(calc instanceof de.jare.harness.main.calculator.ScoringCountQuestsCalculator,
                 "scoring.countQuests resolves to its real calculator class");
         Assert.assertEquals(((de.jare.harness.main.calculator.ScoringCountQuestsCalculator) calc).getModelclass().getModel(),
-                "phi4-mini:latest");
+                "llama2:13b");
 
         // unknown name falls back to the impl-based deterministic calculator
         CalculatorNode unknown = CalculatorNode.atomic(CalculatorNode.IMPL_DETERMINISTIC).calculator("does.not.exist");
@@ -190,7 +190,7 @@ public class HarnessCodecNGTest {
             model.addQuest(new Quest(Kind.SPLIT).addSlot(new Slot("split.base")
                     .calculator(CalculatorNode.atomic(CalculatorNode.IMPL_DETERMINISTIC))));
         }
-        Modelclass scoring = new Modelclass("ollama", "phi4-mini:latest", "scoring", 4, 0.3, false);
+        Modelclass scoring = new Modelclass("ollama", "llama2:13b", "scoring", 13, 0.6, false);
         model.addModelclass(scoring);
         DefaultCalculatorFactory factory = new DefaultCalculatorFactory(model);
         List<String> sentSegments = new java.util.ArrayList<>();
@@ -204,7 +204,7 @@ public class HarnessCodecNGTest {
         });
         String customPrompt = "Count the quests! Custom mutation prompt.";
         CalculatorNode node = CalculatorNode.atomic(CalculatorNode.IMPL_AI).calculator("scoring.countQuests")
-                .params(java.util.Map.of("model", "phi4-mini:latest", "systemPrompt", customPrompt));
+                .params(java.util.Map.of("model", "llama2:13b", "systemPrompt", customPrompt));
         model.questFor(Kind.SPLIT).baseSlot().calculator(node);
 
         HarnessCalculator calc = factory.createAtomic(node, Kind.SPLIT);
@@ -231,7 +231,7 @@ public class HarnessCodecNGTest {
             model.addQuest(new Quest(Kind.SPLIT).addSlot(new Slot("split.base")
                     .calculator(CalculatorNode.atomic(CalculatorNode.IMPL_DETERMINISTIC))));
         }
-        Modelclass scoring = new Modelclass("ollama", "phi4-mini:latest", "scoring", 4, 0.3, false);
+        Modelclass scoring = new Modelclass("ollama", "llama2:13b", "scoring", 13, 0.6, false);
         model.addModelclass(scoring);
         DefaultCalculatorFactory factory = new DefaultCalculatorFactory(model);
         java.util.List<Double> seenTemperatures = new java.util.ArrayList<>();
@@ -247,7 +247,7 @@ public class HarnessCodecNGTest {
             }
         });
         CalculatorNode node = CalculatorNode.atomic(CalculatorNode.IMPL_AI).calculator("scoring.countQuests")
-                .params(java.util.Map.of("model", "phi4-mini:latest", "temperature", "0.0", "systemPrompt", "count quests"));
+                .params(java.util.Map.of("model", "llama2:13b", "temperature", "0.0", "systemPrompt", "count quests"));
         model.questFor(Kind.SPLIT).baseSlot().calculator(node);
 
         HarnessInstance instance = new HarnessInstance(model.getName(), model.getVersion());
@@ -263,14 +263,14 @@ public class HarnessCodecNGTest {
 
         // absent param -> null -> provider default
         CalculatorNode noTemp = CalculatorNode.atomic(CalculatorNode.IMPL_AI).calculator("scoring.countQuests")
-                .params(java.util.Map.of("model", "phi4-mini:latest", "systemPrompt", "count quests"));
+                .params(java.util.Map.of("model", "llama2:13b", "systemPrompt", "count quests"));
         CalcContext ctx2 = new CalcContext(engine, instance, model, root, Kind.SPLIT, "askai.base",
                 noTemp, engine.getLimits(), List.of());
         Assert.assertNull(ctx2.temperature());
 
         // invalid temperature -> PARAMETER error carrying the param key (counted as PARAM_ERROR, §6)
         CalculatorNode badTemp = CalculatorNode.atomic(CalculatorNode.IMPL_AI).calculator("scoring.countQuests")
-                .params(java.util.Map.of("model", "phi4-mini:latest", "temperature", "abc"));
+                .params(java.util.Map.of("model", "llama2:13b", "temperature", "abc"));
         CalcContext ctx3 = new CalcContext(engine, instance, model, root, Kind.SPLIT, "askai.base",
                 badTemp, engine.getLimits(), List.of());
         try {
@@ -303,7 +303,7 @@ public class HarnessCodecNGTest {
             model.addQuest(new Quest(Kind.SPLIT).addSlot(new Slot("split.base")
                     .calculator(CalculatorNode.atomic(CalculatorNode.IMPL_DETERMINISTIC))));
         }
-        Modelclass scoring = new Modelclass("ollama", "phi4-mini:latest", "scoring", 4, 0.3, false);
+        Modelclass scoring = new Modelclass("ollama", "llama2:13b", "scoring", 13, 0.6, false);
         model.addModelclass(scoring);
         DefaultCalculatorFactory factory = new DefaultCalculatorFactory(model);
         List<List<String>> calls = new java.util.ArrayList<>();
@@ -319,7 +319,7 @@ public class HarnessCodecNGTest {
             }
         });
         CalculatorNode node = CalculatorNode.atomic(CalculatorNode.IMPL_AI).calculator("scoring.countQuests")
-                .params(java.util.Map.of("model", "phi4-mini:latest",
+                .params(java.util.Map.of("model", "llama2:13b",
                         "emphasisPrompt", "Attention: You must strictly adhere to the JSON structure!", "systemPrompt", "count quests"));
         model.questFor(Kind.SPLIT).baseSlot().calculator(node);
 
@@ -345,7 +345,7 @@ public class HarnessCodecNGTest {
     @Test
     public void testBuilderPatternUniformCreation() {
         HarnessModel model = sampleModel();
-        model.addModelclass(new Modelclass("ollama", "phi4-mini:latest", "scoring", 4, 0.3, false));
+        model.addModelclass(new Modelclass("ollama", "llama2:13b", "scoring", 13, 0.6, false));
         DefaultCalculatorFactory factory = new DefaultCalculatorFactory(model);
         de.jare.harness.CalculatorCreationContext ctx =
                 new de.jare.harness.CalculatorCreationContext(Kind.SPLIT, model, factory);
@@ -353,13 +353,13 @@ public class HarnessCodecNGTest {
         // the factory only uses the builder interface: newBuilder -> withParams -> build
         de.jare.harness.CalculatorBuilder b = factory.getRegistry().newBuilder("scoring.countQuests");
         Assert.assertTrue(b instanceof de.jare.harness.main.calculator.ScoringCountQuestsBuilder);
-        b.withParam("model", "phi4-mini:latest").withParam("systemPrompt", "custom mutation prompt");
+        b.withParam("model", "llama2:13b").withParam("systemPrompt", "custom mutation prompt");
         HarnessCalculator calc = b.build(ctx);
         Assert.assertTrue(calc instanceof de.jare.harness.main.calculator.ScoringCountQuestsCalculator);
         Assert.assertEquals(((de.jare.harness.main.calculator.ScoringCountQuestsCalculator) calc).getSystemPrompt(),
                 "custom mutation prompt", "builder understood the params");
         Assert.assertEquals(((de.jare.harness.main.calculator.ScoringCountQuestsCalculator) calc).getModelclass().getModel(),
-                "phi4-mini:latest");
+                "llama2:13b");
 
         // printig builder has no params of its own: generic params pass, unknown keys throw PARAMETER
         HarnessCalculator p = factory.getRegistry().newBuilder("printig")

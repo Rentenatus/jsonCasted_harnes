@@ -21,6 +21,10 @@ public class Modelclass {
     /** Pseudo-provider for built-in deterministic behavior (fallback calculator, hash embedding) - no network, no key. */
     public static final String PROVIDER_SYSTEM = "system";
 
+    /** Policy floor: no LLM below 12B parameters for any purpose (scoring/guard included) - below that,
+     * models are not reliable enough for critical judgments. Only embedding/system entries may have size 0. */
+    public static final int MIN_LLM_SIZE_B = 12;
+
     private final String provider;      // "ollama" (default http://localhost:11434) | "hosted" | "system"
     private final String model;         // e.g. "qwen3.8:27b"
     private final String purpose;       // e.g. "investigation", "edit", "rag" - NOT unique
@@ -40,7 +44,7 @@ public class Modelclass {
         this.toolCapable = toolCapable;
     }
 
-    /** Derives the integer size in B from the model name: "qwen3.8:27b" → 27, "granite3.3:8b" → 8; 0 when unknown. */
+    /** Derives the integer size in B from the model name: "qwen3.8:27b" → 27, "llama2:13b" → 13; 0 when unknown. */
     public static int sizeOf(String modelName) {
         if (modelName == null) {
             return 0;

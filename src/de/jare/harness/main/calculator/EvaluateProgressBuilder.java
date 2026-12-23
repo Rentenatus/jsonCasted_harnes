@@ -24,7 +24,7 @@ public class EvaluateProgressBuilder implements CalculatorBuilder {
     private String model;
     private String systemPrompt;
 
-    /** Typed setter: the concrete model, e.g. "phi4-mini:latest". */
+    /** Typed setter: the concrete model, e.g. "llama2:13b". */
     public EvaluateProgressBuilder withModel(String model) {
         this.model = model;
         return this;

@@ -69,6 +69,16 @@ public class CalcContext {
     }
 
     /** The loop context of this call, set by the engine (§18 origin triple). */
+    /** The loop id of the current call (e.g. "main", "merge", "merge_card"); null outside configured loops. */
+    public String loopId() {
+        return loopId;
+    }
+
+    /** The trigger of the current loop item (START/EXECUTE/CATCH/CLOSE); null outside configured loops. */
+    public String trigger() {
+        return trigger;
+    }
+
     public void setLoopContext(String loopId, String loopItemId, String trigger) {
         this.loopId = loopId;
         this.loopItemId = loopItemId;

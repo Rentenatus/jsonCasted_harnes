@@ -64,11 +64,23 @@ costFactor, toolCapable}]` lives only in the top-level list `modelclasses[]` of 
 the slot. Several modelclasses may carry the same purpose — with multiple assignment the calculator
 chooses by `size` (B, integer).
 Provider `ollama` defaults to `http://localhost:11434`.
-**Special purpose `scoring`:** very small model (e.g. `phi4-mini`, size 4) for fast assessments
+**Special purpose `scoring`:** the smallest model class allowed — policy floor **12B parameters** (`Modelclass.MIN_LLM_SIZE_B`; below that models are not reliable enough for critical judgments, guard/scoring verdicts included), currently `llama2:13b`, for fast assessments
 without tooling — whether a topic belongs to domain X, which task type Y, score on a 0..1 scale or
 just the number of tasks in a prompt. Cheap and fast, hence its own purpose.
 **The deterministic implementation is always kept as fallback** — also for AI calculators on
 JSON-schema violation (parse fail → fallback, event in the log).
+**Merge loop (`loops[]` entry `"merge"`, driven by the jc `MergeAgent` SPI):** the phase-2 agent
+for OPEN conflicts of the jc three-way merge (wjj generator-as-model.md §6.4). Payload = the
+`MergeAgentRequest` as `merge.*` WorkCache keys; loop `merge` = abort(START) → `merge.diagnose`
+(one conflict card per OPEN conflict plus signatures-only outlines of all three sides (`merge.outline.*`) and the signature-change list (`merge.signatureChanges`). **`merge.triage`** (scoring model, LLM) decides PER CARD whether the decide prompt needs the member bodies ("full") or the outlines suffice ("sig", bodies omitted) and steers the LoopSplit with the chosen variants - no size gate anymore; a triage failure falls back to all-full. Then a LoopSplit into the subloop **`merge_card`** — one
+child per conflict) → `merge.apply` (KEEP_OURS grafts the generated member, COMBINE grafts the
+agent's free mergedText, KEEP_THEIRS keeps the user member) → optional **`merge.repair`** (AI, only when diagnose flagged signature changes base→ours via `merge.needsRepair`: prompt = merged result + signature changes + outlines as DATA segments; answer = memberEdits grafted member-wise, fullFile only as fallback) → `merge.verify` (re-parse, DOMAIN →
+CATCH) → `merge.fallback` (CATCH: default KEEP_THEIRS per card, or the deterministic result for the
+whole file) → CLOSE. `merge_card` = abort → `merge.decide` (AI, investigation model, strict JSON
+resolution KEEP_THEIRS|KEEP_OURS|COMBINE) → CATCH fallback. `HarnessMergeAgent` (package
+`de.jare.harness.merge`) implements the jc SPI and is registered by the caller (wjj) via
+`MergeEngine.setMergeAgent(...)` — harnes depends on jc, never the reverse. Model floor:
+`Modelclass.MIN_LLM_SIZE_B` = 12B for every LLM purpose (scoring/evaluation included).
 **Provider & concurrency:** `provider` in the modelclass is `ollama` (local), **`hosted`**
 (e.g. Mistral API) **or `system`** — the pseudo-provider for built-in determinism:
 a slot with `impl: "ai"` on a `system` modelclass calls no provider, the factory delivers the
@@ -206,7 +218,7 @@ refs and hard-clipped.
     { "provider": "ollama", "model": "qwen3.8:27b",  "purpose": "investigation", "size": 27, "costFactor": 1.0, "toolCapable": true },
     { "provider": "ollama", "model": "devstral-small-2:24b", "purpose": "edit",   "size": 24, "costFactor": 2.0, "toolCapable": true },
     { "provider": "ollama", "model": "glm-4.7-flash:latest", "purpose": "plan",   "size": 30, "costFactor": 1.0, "toolCapable": true },
-    { "provider": "ollama", "model": "granite3.3:8b", "purpose": "evaluation",     "size": 8,  "costFactor": 0.5, "toolCapable": false },
+    { "provider": "ollama", "model": "wizard-math:13b", "purpose": "evaluation",     "size": 13, "costFactor": 0.6, "toolCapable": false },
     { "provider": "ollama", "model": "manutic/nomic-embed-code:latest", "purpose": "rag", "size": 0, "costFactor": 0.2, "toolCapable": false }
   ],
   "quests": [
@@ -349,7 +361,7 @@ grouped by task type × kind. The raw log stays local; **global** only the aggre
    - **Main source: fixed candidate list** (versioned in the model/repo) — most candidates.
    - **Rarely: two random mutations** — if they turn out worse, they simply decay (into the archive).
    - **Proposed via Ollama** (e.g. 3rd proposal: `{in-prompt learning | guardrails | split into three calls per category}`) — higher complexity, needs its own logic world; optional, never without validation by the driver.
-   - **Concrete example (manually prepared, will run automatically as evolution in the future):** mutation of the slot param `systemPrompt` of `scoring.countQuests` (phi4-mini, 3.8B). The baseline prompt ("count how many distinct quests…") answered the benchmark prompt "how much is 2*4 and how much 7*8 ?" with only 7/12 correct (the joined clause was counted as 1). Mutation candidate: rule-based prompt without few-shot examples (every questioning/imperative clause = 1 quest, even joined with "and"; greetings = 0; strict JSON) — 12/12 on the benchmark, 8/8 on every control case (1s, 2s-de, greeting+task), because small models tend to reproduce few-shot examples rather than analyze the user prompt. Measured in the measurement window against a holdout prompt set, the winner is taken into the lineage as a child version (commit `d846a30`). The same measurement (scoring mutations of a slot param against each other) is exactly what the evolution step automates in operation.
+   - **Concrete example (manually prepared, will run automatically as evolution in the future):** mutation of the slot param `systemPrompt` of `scoring.countQuests` (phi4-mini, 3.8B — historical measurement, below today's 12B floor). The baseline prompt ("count how many distinct quests…") answered the benchmark prompt "how much is 2*4 and how much 7*8 ?" with only 7/12 correct (the joined clause was counted as 1). Mutation candidate: rule-based prompt without few-shot examples (every questioning/imperative clause = 1 quest, even joined with "and"; greetings = 0; strict JSON) — 12/12 on the benchmark, 8/8 on every control case (1s, 2s-de, greeting+task), because small models tend to reproduce few-shot examples rather than analyze the user prompt. Measured in the measurement window against a holdout prompt set, the winner is taken into the lineage as a child version (commit `d846a30`). The same measurement (scoring mutations of a slot param against each other) is exactly what the evolution step automates in operation.
 3. **Lineage:** every model change (swap, evolution, manual edit) creates a new model version with a
    parent reference — persisted project-locally in `<project>/.wood/harness/lineage.json` (versionId,
    parentId, created, changeDescription, statsSnapshot, slots). Rollback = point the instance at an

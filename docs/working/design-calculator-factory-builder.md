@@ -5,7 +5,7 @@ Status: decided + implemented 2026-11-08, `src/de/jare/harness/`; calculator lis
 
 ## Problem
 A config node may reference a calculator by NAME instead of `impl`:
-`"calculator": "scoring.countQuests", "params": { "model": "phi4-mini:latest", "systemPrompt": "…" }`.
+`"calculator": "scoring.countQuests", "params": { "model": "llama2:13b", "systemPrompt": "…" }`.
 The factory must turn name + params into a real Java instance — without knowing the internals
 of any single calculator (otherwise it is no longer a factory).
 

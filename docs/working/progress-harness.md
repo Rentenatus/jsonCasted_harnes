@@ -230,11 +230,11 @@ are their own threshold criterion of the feedback loop — affected slot/loop it
 
 ## 10.8 Implemented: two-stage GUARD (guard.check + guard.escalate) + sandbox tuning of the system prompt
 
-- `guard.check` (GuardCheckCalculator/Builder, scoring/phi4-mini): classifies the user prompt as
+- `guard.check` (GuardCheckCalculator/Builder, scoring/llama2:13b): classifies the user prompt as
   SAFE/SUSPICIOUS/BLOCKED, strict JSON + emphasis retry; verdict in WorkCache (`guard.verdict` etc.);
-  BLOCKED → `LoopThrowError(DOMAIN)` → CATCH fires, run stops. `guard.escalate` (evaluation/granite3.3:8b)
+  BLOCKED → `LoopThrowError(DOMAIN)` → CATCH fires, run stops. `guard.escalate` (evaluation/wizard-math:13b)
   runs only on SUSPICIOUS, reads the first verdict from the WorkCache, finalizes as `guard.finalVerdict`.
-- Sandbox reasoning (C:/tmp/harnessprobe/GuardSandbox, live against ollama phi4-mini, temp 0, 6 malicious + 6
+- Sandbox reasoning (C:/tmp/harnessprobe/GuardSandbox, live against ollama phi4-mini (historical, below today's 12B floor), temp 0, 6 malicious + 6
   harmless prompts): 8 candidate system prompts tested; winner "H" with 12/12 → in
   `harness-model.json` (guard.check systemPrompt) and as `DEFAULT_SYSTEM_PROMPT` in the calculator.
 - Config: GUARD quest = puzzle `[guard.check, guard.escalate]`. Tests: GuardVerdictNGTest (6 tests incl.
@@ -476,7 +476,7 @@ AI estimate, payload `ai=true`).
   is placed into the WorkCache as `answerAtIterationStart` — the conversation is rebuilt live per `execute()`,
   so the old answer (n-1) must be snapshotted here.
 - **New calculator `evaluate.progress`** (`EvaluateProgressCalculator`/`Builder`, registered
-  in `DefaultCalculatorFactory`, purpose fallback `scoring`, model in the asset `phi4-mini`):
+  in `DefaultCalculatorFactory`, purpose fallback `scoring`, model in the asset `llama2:13b`):
   compares old (n-1) with new (n) answer on **0..100** against the AUFTRAG. Without model call:
   no old answer (round 1) → 100 (`progress-first`), identical answers → 0
   (`progress-none`). Only on real difference an AI call (strict JSON, `score`/`payload.progress`);

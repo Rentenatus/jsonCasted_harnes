@@ -156,8 +156,18 @@ public class HarnessService {
         return defaultModel();
     }
 
-    /** Runs one root task end-to-end and persists the instance. */
+    /** Runs one root task end-to-end on the default entry loop "main" and persists the instance. */
     public HarnessInstance runTask(String taskType, String title) throws Exception {
+        return runTask(taskType, title, de.jare.harness.model.Loop.MAIN, null);
+    }
+
+    /**
+     * Runs one root task end-to-end on the given entry loop (e.g. "merge") and persists the
+     * instance. {@code payload} is put into the run's WorkCache before the loop starts - the
+     * transport channel of the jc MergeAgent request (merge.* keys, MergeSupport).
+     */
+    public HarnessInstance runTask(String taskType, String title, String loopId,
+            java.util.Map<String, String> payload) throws Exception {
         HarnessModel model = loadModel();
         HarnessInstance instance = new HarnessInstance(model.getName(), model.getVersion());
         instance.setProjectRoot(projectDir);
@@ -247,11 +257,22 @@ public class HarnessService {
             }
         }
 
+        // payload transport (e.g. jc MergeAgentRequest as merge.* keys): into the run WorkCache
+        // BEFORE the loop starts, so the first loop item already sees it
+        if (payload != null && lastMemoryQuest != null) {
+            for (var e : payload.entrySet()) {
+                lastMemoryQuest.getWorkCache().put(e.getKey(), e.getValue());
+            }
+        }
         // run-start hook: the host can bind a live view to instance+engine BEFORE the run starts
         if (runStartHook != null) {
             runStartHook.accept(instance, engine);
         }
-        engine.run();
+        if (loopId == null || loopId.isBlank()) {
+            engine.run();
+        } else {
+            engine.run(loopId);
+        }
 
         // feedback loop between runs (§7.1): threshold check against the metrics,
         // swap proposed as child version in the lineage, effective from the next run

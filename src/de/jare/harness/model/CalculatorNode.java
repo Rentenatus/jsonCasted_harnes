@@ -34,7 +34,7 @@ public class CalculatorNode {
     private String impl;                    // atomic only: deterministic | ai
     private String modelclass;              // atomic ai only: purpose in the modelclasses list
     private String calculator;              // atomic only: NAME of a registered calculator (wins over impl)
-    private Map<String, String> params = new LinkedHashMap<>();   // named-calculator parameters, e.g. {"model": "phi4-mini:latest"}
+    private Map<String, String> params = new LinkedHashMap<>();   // named-calculator parameters, e.g. {"model": "llama2:13b"}
     private String tool;                    // atomic deterministic only, e.g. "fs.read"
     private String strategy = "sequence";   // puzzle only: sequence | parallel
     private final List<CalculatorNode> children = new ArrayList<>();
@@ -84,7 +84,7 @@ public class CalculatorNode {
         return calculator;
     }
 
-    /** Parameters for a named calculator, e.g. {"model": "phi4-mini:latest"}. */
+    /** Parameters for a named calculator, e.g. {"model": "llama2:13b"}. */
     public CalculatorNode params(Map<String, String> params) {
         this.params = params == null ? new LinkedHashMap<>() : new LinkedHashMap<>(params);
         return this;
