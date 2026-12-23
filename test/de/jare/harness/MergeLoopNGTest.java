@@ -75,7 +75,7 @@ public class MergeLoopNGTest {
     private static HarnessModel modelWithMergeQuests() {
         HarnessModel model = new HarnessModel().name("merge-test").abortLimits(50, 5, 3, 10);
         for (String k : new String[]{"MERGE_DIAGNOSE", "MERGE_DECIDE", "MERGE_APPLY", "MERGE_VERIFY",
-                "MERGE_FALLBACK", "ABORT", "CLOSE", "SPLIT", "WORK", "SUMMARIZE"}) {
+                "MERGE_FALLBACK", "MERGE_TRIAGE", "MERGE_REPAIR", "ABORT", "CLOSE", "SPLIT", "WORK", "SUMMARIZE"}) {
             model.addKinddef(k);
             model.addQuest(new de.jare.harness.model.Quest(Kind.valueOf(k))
                     .addSlot(new de.jare.harness.model.Slot(k.toLowerCase() + ".base")
@@ -179,10 +179,28 @@ public class MergeLoopNGTest {
         assertTrue(card.contains("return 7"), "card carries the theirs snippet: " + card);
         assertTrue(card.contains("return 99"), "card carries the ours snippet: " + card);
         assertTrue(card.contains("return 1"), "card carries the base snippet: " + card);
-        assertTrue(r.getLoopAction() instanceof LoopSplit, "diagnose steers a split");
-        LoopSplit split = (LoopSplit) r.getLoopAction();
+        // the sig-only variant carries no bodies
+        String hdr = cache.get(MergeSupport.K_CARDHDR + "0");
+        assertTrue(hdr.contains("member: Calc.M:basis()"), hdr);
+        assertFalse(hdr.contains("return 7"), "sig variant omits bodies: " + hdr);
+        assertFalse(r.getLoopAction() instanceof LoopSplit, "diagnose no longer splits - triage does");
+        // triage (canned: full context) steers the split
+        Modelclass mc = model.modelclass("scoring");
+        ModelProvider canned = new ModelProvider() {
+            @Override public Modelclass modelclass() { return mc; }
+            @Override public boolean isAvailable() { return true; }
+            @Override public String complete(List<String> segments) {
+                assertTrue(String.join("\n", segments).contains("DATA:merge.outline.ours"), "triage sees outlines");
+                return "{\"status\":\"DONE\",\"payload\":{\"cards\":[{\"index\":0,\"context\":\"full\"}]}}";
+            }
+        };
+        CalcResult t = new de.jare.harness.main.calculator.MergeTriageCalculator(ctx.kind(), mc, canned,
+                "triage-prompt", null).calculate(ctx);
+        assertTrue(t.getLoopAction() instanceof LoopSplit, "triage steers the split");
+        LoopSplit split = (LoopSplit) t.getLoopAction();
         assertEquals(split.loopId(), MergeSupport.LOOP_MERGE_CARD, "pro-conflict subloop per card");
         assertEquals(split.prompts().size(), 1);
+        assertTrue(split.prompts().get(0).contains("return 7"), "full context chosen -> full card: " + split.prompts().get(0));
     }
 
     @Test
@@ -337,7 +355,18 @@ public class MergeLoopNGTest {
                 Kind.valueOf("MERGE_DIAGNOSE"), "merge demo/M.java");
         CalcResult r = new MergeDiagnoseCalculator(ctx.kind()).calculate(ctx);
         assertEquals(cache.get(MergeSupport.K_CARD_COUNT), "0", "no OPEN conflicts -> no cards");
-        assertFalse(r.getLoopAction() instanceof LoopSplit, "no split -> the merge_card subloop (and its AI) never runs");
+        assertFalse(r.getLoopAction() instanceof LoopSplit, "diagnose never splits");
+        Modelclass mc0 = model.modelclass("scoring");
+        AtomicInteger triageCalls = new AtomicInteger();
+        ModelProvider never = new ModelProvider() {
+            @Override public Modelclass modelclass() { return mc0; }
+            @Override public boolean isAvailable() { return true; }
+            @Override public String complete(List<String> segments) { triageCalls.incrementAndGet(); return "{}"; }
+        };
+        CalcResult t0 = new de.jare.harness.main.calculator.MergeTriageCalculator(ctx.kind(), mc0, never,
+                "triage", null).calculate(ctx);
+        assertFalse(t0.getLoopAction() instanceof LoopSplit, "no conflicts -> no split -> merge_card (and its AI) never runs");
+        assertEquals(triageCalls.get(), 0, "triage makes no model call without conflicts");
         // deterministic result: old calculate removed, new signature inserted, twice() kept
         String merged = cache.get(MergeSupport.K_MERGED);
         assertTrue(merged.contains("calculate(int x, boolean neg)"), merged);
@@ -353,7 +382,7 @@ public class MergeLoopNGTest {
                 Kind.valueOf("MERGE_DIAGNOSE"), "merge demo/M.java");
         CalcResult r = new MergeDiagnoseCalculator(ctx.kind()).calculate(ctx);
         assertEquals(cache.get(MergeSupport.K_CARD_COUNT), "1");
-        assertTrue(r.getLoopAction() instanceof LoopSplit, "one card -> split into merge_card");
+        assertFalse(r.getLoopAction() instanceof LoopSplit, "diagnose does not split - triage does");
         String card = cache.get(MergeSupport.K_CARD + "0");
         assertTrue(card.contains("rule: REMOVED_BY_GEN_USER_CHANGED"), card);
         assertTrue(card.contains("member: ") && card.contains("calculate(int,)"), card);
@@ -463,7 +492,6 @@ public class MergeLoopNGTest {
         assertTrue(sigChanges.contains("T:class:M.calculate"), sigChanges);
         assertTrue(sigChanges.contains("base=") && sigChanges.contains("ours="), sigChanges);
         assertEquals(cache.get(MergeSupport.K_NEEDS_REPAIR), "true");
-        assertEquals(cache.get(MergeSupport.K_FULL_CONTEXT), "true", "small classes fit the budget");
 
         // no signature change (Calc example): needsRepair=false
         WorkCache cache2 = payloadFor(BASE, OURS, THEIRS);
@@ -566,6 +594,85 @@ public class MergeLoopNGTest {
                 ctx.kind(), mc, canned, "repair-prompt", null).calculate(ctx);
         assertEquals(rep.getDecision(), "skipped");
         assertEquals(repairCalls.get(), 0, "no signature changes -> no AI repair call");
+    }
+
+    // ---- triage: the LLM decides per card whether bodies are needed ----
+
+    private static final String TWO_BASE = """
+            package demo;
+            public class Calc {
+                public int basis() { return 1; }
+                public int premium() { return 10; }
+            }
+            """;
+    private static final String TWO_OURS = """
+            package demo;
+            public class Calc {
+                public int basis() { return 99; }
+                public int premium() { return 20; }
+            }
+            """;
+    private static final String TWO_THEIRS = """
+            package demo;
+            public class Calc {
+                public int basis() { return 7; }
+                public int premium() { return 11; }
+            }
+            """;
+
+    @Test
+    public void triageLlmChoosesSigVariantPerCard() {
+        HarnessModel model = modelWithMergeQuests();
+        WorkCache cache = payloadFor(TWO_BASE, TWO_OURS, TWO_THEIRS);   // two BOTH_CHANGED cards
+        CalcContext ctx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DIAGNOSE"), "merge demo/Calc.java");
+        new MergeDiagnoseCalculator(ctx.kind()).calculate(ctx);
+        assertEquals(cache.get(MergeSupport.K_CARD_COUNT), "2");
+
+        Modelclass mc = model.modelclass("scoring");
+        ModelProvider canned = new ModelProvider() {
+            @Override public Modelclass modelclass() { return mc; }
+            @Override public boolean isAvailable() { return true; }
+            @Override public String complete(List<String> segments) {
+                String all = String.join("\n", segments);
+                assertTrue(all.contains("DATA:merge.outline.ours"), "triage prompt has the full-class outline");
+                assertFalse(all.contains("return 99"), "triage sees headers only, no bodies: " + all);
+                return "{\"status\":\"DONE\",\"payload\":{\"cards\":["
+                        + "{\"index\":0,\"context\":\"sig\"},{\"index\":1,\"context\":\"full\"}]}}";
+            }
+        };
+        CalcResult t = new de.jare.harness.main.calculator.MergeTriageCalculator(ctx.kind(), mc, canned,
+                "triage-prompt", null).calculate(ctx);
+        assertEquals(t.getDecision(), "triaged");
+        assertEquals(t.getPayload().get("sigOnly"), "1");
+        LoopSplit split = (LoopSplit) t.getLoopAction();
+        assertEquals(split.prompts().size(), 2);
+        assertTrue(split.prompts().get(0).contains("bodies omitted"), "card 0 = sig variant: " + split.prompts().get(0));
+        assertTrue(split.prompts().get(1).contains("return 20"), "card 1 = full variant with bodies");
+    }
+
+    @Test
+    public void triageModelFailureFallsBackToAllFullCards() {
+        HarnessModel model = modelWithMergeQuests();
+        WorkCache cache = payloadFor(TWO_BASE, TWO_OURS, TWO_THEIRS);
+        CalcContext ctx = ctxFor(model, new DefaultCalculatorFactory(model), cache,
+                Kind.valueOf("MERGE_DIAGNOSE"), "merge demo/Calc.java");
+        new MergeDiagnoseCalculator(ctx.kind()).calculate(ctx);
+        Modelclass mc = model.modelclass("scoring");
+        ModelProvider broken = new ModelProvider() {
+            @Override public Modelclass modelclass() { return mc; }
+            @Override public boolean isAvailable() { return false; }
+            @Override public String complete(List<String> segments) {
+                throw new de.jare.harness.HarnessException(
+                        de.jare.harness.HarnessException.Type.MODEL_UNAVAILABLE, "no ollama");
+            }
+        };
+        CalcResult t = new de.jare.harness.main.calculator.MergeTriageCalculator(ctx.kind(), mc, broken,
+                "triage-prompt", null).calculate(ctx);
+        assertEquals(t.getDecision(), "triaged");
+        assertEquals(t.getPayload().get("sigOnly"), "0", "failure -> safe default: all full");
+        LoopSplit split = (LoopSplit) t.getLoopAction();
+        assertTrue(split.prompts().get(0).contains("return 7"), "full card kept: " + split.prompts().get(0));
     }
 
     @Test

@@ -94,29 +94,21 @@ public class MergeDiagnoseCalculator implements HarnessCalculator {
             List<String> sigChanges = base == null ? List.of() : MergeSupport.signatureChanges(base, ours);
             cache.put(MergeSupport.K_SIG_CHANGES, MergeSupport.stringArrayToJson(sigChanges));
             cache.put(MergeSupport.K_NEEDS_REPAIR, sigChanges.isEmpty() ? "false" : "true");
-            long total = outlineBase.length() + outlineOurs.length() + outlineTheirs.length();
-            for (String c : cards) {
-                total += c.length();
-            }
-            cache.put(MergeSupport.K_FULL_CONTEXT,
-                    total <= MergeSupport.MAX_FULL_CONTEXT_CHARS ? "true" : "false");
             cache.put(MergeSupport.K_CARD_COUNT, String.valueOf(cards.size()));
             for (int i = 0; i < cards.size(); i++) {
                 cache.put(MergeSupport.K_CARD + i, cards.get(i));
+                cache.put(MergeSupport.K_CARDHDR + i, MergeSupport.sigVariantOfCard(cards.get(i)));
             }
             cache.put(MergeSupport.K_DIAG, "file=" + rel + " conflicts=" + cards.size()
                     + " crashRegions=" + crash.size());
         }
-        CalcResult result = CalcResult.of(kind, cards.isEmpty() ? "no-conflicts" : "diagnosed")
+        // no split here: the triage LLM (next item) decides per card whether the body is needed
+        // and steers the LoopSplit with the chosen card variants (full vs sig-only)
+        return CalcResult.of(kind, cards.isEmpty() ? "no-conflicts" : "diagnosed")
                 .status(Status.DONE)
                 .score(100)
                 .put("count", String.valueOf(cards.size()))
                 .put("rel", rel)
                 .action(new None());
-        if (!cards.isEmpty()) {
-            // pro-conflict subloop: one child task per card, subloop "merge_card" (decide per card)
-            result.loopAction(new LoopSplit(cards, MergeSupport.LOOP_MERGE_CARD));
-        }
-        return result;
     }
 }

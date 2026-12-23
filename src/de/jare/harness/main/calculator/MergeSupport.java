@@ -42,6 +42,7 @@ public final class MergeSupport {
     public static final String K_DIAG = "merge.diag";
     public static final String K_CARD_COUNT = "merge.cardCount";
     public static final String K_CARD = "merge.card.";
+    public static final String K_CARDHDR = "merge.cardhdr.";
     public static final String K_DECISION = "merge.decision.";
     public static final String K_APPLIED = "merge.applied";
     public static final String K_RESULT = "merge.result";
@@ -111,6 +112,20 @@ public final class MergeSupport {
             }
         }
         return out;
+    }
+
+    /**
+     * The signature-level variant of a conflict card: header lines (CARD/file/member/rule/detail/
+     * crash) without the BASE/OURS/THEIRS body sections. Used when the triage LLM decides the
+     * member can be resolved from the outlines alone - saves the body tokens.
+     */
+    public static String sigVariantOfCard(String fullCard) {
+        if (fullCard == null) {
+            return "";
+        }
+        int cut = fullCard.indexOf("--- BASE member ---");
+        String head = cut < 0 ? fullCard : fullCard.substring(0, cut);
+        return head + "--- bodies omitted: decided from the class outlines ---\n";
     }
 
     /** Serializes conflicts to the {@code merge.conflicts} JSON array. */

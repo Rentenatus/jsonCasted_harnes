@@ -92,9 +92,9 @@ public class MergeDecideCalculator implements HarnessCalculator {
         String memberKey = mm.find() ? mm.group(1).trim() : "";
         List<String> segments = new ArrayList<>();
         segments.add("SYSTEM:merge.decide\n" + PromptFormatter.format(systemPrompt, ctx.workCache()));
-        // full-class context (signatures-only outlines) when the diagnose budget check allows it
+        // full-class context: signatures-only outlines always go in (they scale flat, no bodies)
         de.jare.harness.memory.WorkCache cache0 = ctx.workCache();
-        if (cache0 != null && !"false".equals(cache0.get(MergeSupport.K_FULL_CONTEXT))) {
+        if (cache0 != null) {
             addOutline(segments, "DATA:merge.outline.ours", cache0.get(MergeSupport.K_OUTLINE_OURS));
             addOutline(segments, "DATA:merge.outline.theirs", cache0.get(MergeSupport.K_OUTLINE_THEIRS));
             addOutline(segments, "DATA:merge.outline.base", cache0.get(MergeSupport.K_OUTLINE_BASE));

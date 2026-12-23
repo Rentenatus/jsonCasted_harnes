@@ -7,7 +7,8 @@
     "MERGE_APPLY",
     "MERGE_VERIFY",
     "MERGE_FALLBACK",
-    "MERGE_REPAIR"
+    "MERGE_REPAIR",
+    "MERGE_TRIAGE"
   ],
   "taskTypes": [
     "AskAi",
@@ -556,6 +557,27 @@
           }
         }
       ]
+    },
+    {
+      "kind": "MERGE_TRIAGE",
+      "evolvable": false,
+      "slots": [
+        {
+          "id": "merge.triage",
+          "mutation": null,
+          "calculator": {
+            "type": "atomic",
+            "impl": "ai",
+            "calculator": "merge.triage",
+            "params": {
+              "model": "llama2:13b",
+              "systemPrompt": "You are the context triage of a structured three-way Java merge. Below: signatures-only outlines of base/ours/theirs (DATA segments) and one header per conflict card (AUFTRAG) WITHOUT member bodies. For EACH conflict card decide: \"full\" = the decide step needs the member bodies of all three sides (semantic change, body matters), \"sig\" = the signatures/outline are enough (e.g. pure rename, annotation, visibility change, trivial body tweak). Default to \"full\" when unsure. Answer with strict JSON only, no explanation: {\"status\":\"DONE\",\"decision\":\"triaged\",\"score\":0-100,\"payload\":{\"cards\":[{\"index\":0,\"context\":\"full|sig\"}, ...]}} with one entry per card index.",
+              "emphasisPrompt": "Attention: You must strictly adhere to the JSON structure! Answer with strict JSON only, no other text, no markdown fences.",
+              "temperature": "0.0"
+            }
+          }
+        }
+      ]
     }
   ],
   "loops": [
@@ -716,6 +738,11 @@
         {
           "id": "diagnose",
           "kind": "MERGE_DIAGNOSE",
+          "trigger": "EXECUTE"
+        },
+        {
+          "id": "triage",
+          "kind": "MERGE_TRIAGE",
           "trigger": "EXECUTE"
         },
         {
