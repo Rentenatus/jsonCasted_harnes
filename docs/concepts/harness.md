@@ -830,3 +830,176 @@ HarnessInstance root forwarder are such fields). The `CommandHistory` fires the 
 respective MemoryQuest, the UI (AI pane) subscribes directly to the memory objects — loop actions as
 gray rows (60% fg + 40% bg) during the run, the terminal answer in normal color. `HarnessEngine.addListener`
 stays strong — the engine lives only one run.
+
+## References (standards & research, 2025–2026) — agent protocols / harness
+
+- Model Context Protocol (MCP), spec rev 2026-07-28 (stateless core): https://modelcontextprotocol.info/specification/ ; https://blog.modelcontextprotocol.io/posts/2026-07-28/
+- A2A protocol (agent-to-agent, Linux Foundation): https://a2a-protocol.org/latest/ ; https://developers.googleblog.com/en/a2a-a-new-era-of-agent-interoperability/
+- "Stop Comparing LLM Agents Without Disclosing the Harness" (2026): https://arxiv.org/abs/2605.23950
+
+---
+
+## 19. Research anchors — literature analysis of the harness design (2026-12-21)
+
+Source: deep literature analysis "WoodHarness im Licht der Forschung" (27 sources, 2023–2026;
+peer-reviewed TACL/COLM/ICLR/NAACL/EMNLP/NeurIPS + arXiv preprints + engineering blogs). Verdict in
+short: the core decisions are **confirmed** by the literature — "LLM never orchestrates, control flow
+in code" (StateFlow COLM 2024; LLM-as-Code 2026; Harness Engineering 2026; multi-agent failure analysis
+ICLR 2025), context budgets and condensed history for small models (Lost in the Middle TACL 2024;
+IFScale 2025; Acon 2025), deterministic fallbacks + structured JSON output (JSONSchemaBench NAACL
+2024), evolution/lineage as state of the art (EvoPrompt ICLR 2024; Promptbreeder 2023). **Contradicted
+or weakened:** self-reflection/self-judge at small-model operating point — "Sample More, Reflect Less"
+(2026) shows repeated sampling beats Self-Refine at equal token cost on 1.5B–7B; LLM-as-Judge has
+systematic biases and "reliability without validity" — EVALUATE on a 0–100 scale by one small model is
+the weakest point of the design. **Open questions adopted from the analysis:** validity of
+Granite-8B EVALUATE scores vs. human gold; `MIN_SAMPLES = 3` statistically tight for correlated calls;
+constrained decoding (GBNF/JSON-schema) at the Ollama wrapper as preventive layer before parse-fail
+fallback; deterministic pre-check for `toolCapable` slots (knowing-doing gap); `strategy: cascade`
+next to `sequence` (routing/cascade literature).
+
+### Bibliography
+
+```bibtex
+@article{liu2024lost,
+  title   = {Lost in the Middle: How Language Models Use Long Contexts},
+  journal = {TACL},
+  year    = {2024},
+  url     = {https://arxiv.org/abs/2307.03172}
+}
+@inproceedings{li2024stateflow,
+  title     = {StateFlow: Enhancing LLM Task-Solving through State-Driven Interactions},
+  booktitle = {COLM},
+  year      = {2024},
+  url       = {https://arxiv.org/abs/2403.11322}
+}
+@misc{llmascode2026,
+  title = {LLM-as-Code: ...},
+  year  = {2026},
+  url   = {https://arxiv.org/html/2606.15874v1}
+}
+@misc{harnessengineering2026,
+  title = {Harness Engineering: ...},
+  year  = {2026},
+  url   = {https://arxiv.org/html/2609.00006v1}
+}
+@misc{detcontrolplane2026,
+  title = {A Deterministic Control Plane for LLM Coding Agents},
+  year  = {2026},
+  url   = {https://arxiv.org/pdf/2606.26924v1}
+}
+@inproceedings{mei2025multiagentfail,
+  title     = {Why Do Multi-Agent LLM Systems Fail?},
+  booktitle = {ICLR},
+  year      = {2025},
+  url       = {https://arxiv.org/abs/2503.13657}
+}
+@misc{ifscale2025,
+  title = {IFScale: ...},
+  year  = {2025},
+  url   = {https://arxiv.org/abs/2507.11538}
+}
+@misc{acon2025,
+  title = {Acon: Optimizing Context Compression},
+  year  = {2025},
+  url   = {https://arxiv.org/html/2510.00615v1}
+}
+@misc{activectx2026,
+  title = {Active Context Compression},
+  year  = {2026},
+  url   = {https://arxiv.org/abs/2601.07190}
+}
+@inproceedings{jsonschemabench2024,
+  title     = {Generating Structured Outputs / JSONSchemaBench},
+  booktitle = {NAACL},
+  year      = {2024},
+  url       = {https://arxiv.org/abs/2501.10868}
+}
+@misc{cdsmall2026,
+  title = {Constrained Decoding in Small LLMs},
+  year  = {2026},
+  url   = {https://arxiv.org/html/2609.23742v1}
+}
+@inproceedings{hiddencost2025,
+  title     = {The Hidden Cost of Structure},
+  booktitle = {RANLP},
+  year      = {2025},
+  url       = {https://acl-bg.org/proceedings/2025/RANLP%202025/pdf/2025.ranlp-1.124.pdf}
+}
+@misc{structse2026,
+  title = {Empirical Study of Structured Output Control in Software Engineering},
+  year  = {2026},
+  url   = {https://arxiv.org/html/2606.09395v1}
+}
+@misc{judgesurvey2024,
+  title = {Survey on LLM-as-a-Judge},
+  year  = {2024},
+  url   = {https://arxiv.org/abs/2411.15594}
+}
+@misc{judgingjudges2026,
+  title = {Judging the Judges},
+  year  = {2026},
+  url   = {https://arxiv.org/abs/2604.23178}
+}
+@misc{reliability2026,
+  title = {Reliability without Validity},
+  year  = {2026},
+  url   = {https://arxiv.org/html/2606.19544v1}
+}
+@inproceedings{selfrefine2023,
+  title     = {Self-Refine},
+  booktitle = {NeurIPS},
+  year      = {2023},
+  url       = {https://arxiv.org/abs/2303.17651}
+}
+@misc{samplemore2026,
+  title = {Sample More, Reflect Less: Self-Refine and Reflexion Lose to Repeated Sampling at Equal Token Cost (1.5B--7B)},
+  year  = {2026},
+  url   = {https://www.researchgate.net/publication/411032314}
+}
+@misc{selfconsistency2026,
+  title = {When Self-Consistency Hurts},
+  year  = {2026},
+  url   = {https://arxiv.org/abs/2611.11201}
+}
+@inproceedings{evoprompt2024,
+  title     = {EvoPrompt},
+  booktitle = {ICLR},
+  year      = {2024},
+  url       = {https://arxiv.org/abs/2309.08532}
+}
+@misc{promptbreeder2023,
+  title = {Promptbreeder},
+  year  = {2023},
+  url   = {https://arxiv.org/abs/2309.16797}
+}
+@misc{routing2024,
+  title = {A Unified Approach to Routing and Cascading},
+  year  = {2024},
+  url   = {https://arxiv.org/html/2410.10347v3}
+}
+@misc{multillm2025,
+  title = {Multi-LLM Repeated Sampling},
+  year  = {2025},
+  url   = {https://arxiv.org/html/2504.00762v1}
+}
+@misc{knowingdoing2026,
+  title = {Knowing-Doing Gap in Tool Use},
+  year  = {2026},
+  url   = {https://arxiv.org/abs/2605.14038}
+}
+@misc{tinyagent2024,
+  title = {TinyAgent},
+  year  = {2024},
+  url   = {https://bair.berkeley.edu/blog/2024/05/29/tiny-agent/}
+}
+@misc{localfail2026,
+  title = {Why Local LLMs Fail at Agentic Coding (practice report)},
+  year  = {2026},
+  url   = {https://capitalandcompute.net/blog/why-local-llms-fail-agentic-coding/}
+}
+@misc{shortcutfewshot2026,
+  title = {Shortcut Biases and Pattern Mimicry in Few-Shot Learning},
+  year  = {2026},
+  url   = {https://lacuna.tiptreesystems.com/direction/shortcut-biases-and-pattern-mimicry-in-few-shot-learning/}
+}
+```
